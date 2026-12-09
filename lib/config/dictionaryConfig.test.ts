@@ -1,21 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { purgeSubmissionsForLanguage } from "@/lib/dashboard/store";
-import { MOCK_SUBMISSIONS, MOCK_WORDS } from "@/lib/mocks/data";
+import type { DictionarySystemConfig } from "@/lib/types/domain";
+import { MOCK_LANGUAGES, MOCK_SUBMISSIONS, MOCK_WORDS } from "@/lib/mocks/testFixtures";
 import { scaleRollingHitsForWindow, searchMockWords } from "@/lib/search/engine";
 import {
   applyLanguagePageDraftsInConfig,
   deleteLanguageInConfig,
   filterWordsByDictionaryConfig,
   getActiveLanguages,
-  getInitialDictionaryConfig,
   toggleLanguageActiveInConfig,
   updateRollingWindowInConfig,
   upsertLanguageInConfig,
 } from "./dictionaryConfig";
 
+function getTestDictionaryConfig(): DictionarySystemConfig {
+  return {
+    languages: MOCK_LANGUAGES.map((l) => ({ ...l })),
+    rollingWindowDays: 30,
+    deletedLanguageCodes: [],
+  };
+}
+
 describe("dictionaryConfig & search integration", () => {
   it("adds a new language and validates codes, duplicates, and thresholds", () => {
-    const initial = getInitialDictionaryConfig();
+    const initial = getTestDictionaryConfig();
 
     const invalidThresh = upsertLanguageInConfig(initial, {
       code: "de",
@@ -51,7 +59,7 @@ describe("dictionaryConfig & search integration", () => {
   });
 
   it("toggles active languages while keeping at least one language active", () => {
-    const initial = getInitialDictionaryConfig();
+    const initial = getTestDictionaryConfig();
 
     const firstToggle = toggleLanguageActiveInConfig(initial, 2); // deactivate sl
     expect(firstToggle.error).toBeUndefined();
@@ -62,7 +70,7 @@ describe("dictionaryConfig & search integration", () => {
   });
 
   it("applies staged rolling window and active language overrides together and validates guards", () => {
-    const initial = getInitialDictionaryConfig();
+    const initial = getTestDictionaryConfig();
 
     const invalidWindow = applyLanguagePageDraftsInConfig(initial, {
       rollingWindowDays: 0,
@@ -88,7 +96,7 @@ describe("dictionaryConfig & search integration", () => {
   });
 
   it("scales hits by rollingWindowDays and applies adjusted Med/High thresholds in searchMockWords", () => {
-    let config = getInitialDictionaryConfig();
+    let config = getTestDictionaryConfig();
     // Adjust English thresholds: med = 30, high = 60
     const updatedLang = upsertLanguageInConfig(config, {
       id: 1,
@@ -123,7 +131,7 @@ describe("dictionaryConfig & search integration", () => {
   });
 
   it("deletes a language, enforces last-active and last-language guards, and purges its words & submissions", () => {
-    const initial = getInitialDictionaryConfig();
+    const initial = getTestDictionaryConfig();
 
     // Deactivate Slovenian so English is the only active language
     const toggled = toggleLanguageActiveInConfig(initial, 2);

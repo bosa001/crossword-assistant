@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOCK_MANAGED_USERS } from "@/lib/mocks/data";
+import { MOCK_MANAGED_USERS } from "@/lib/mocks/testFixtures";
 import type { UserProfile } from "@/lib/types/domain";
 import { tokenizeSafeComment } from "./format";
 import {

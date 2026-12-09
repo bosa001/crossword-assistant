@@ -35,8 +35,8 @@ describe("serverAuth password authentication", () => {
     expect(signup.ok).toBe(true);
     if (!signup.ok) return;
     expect(signup.user.nickname).toBe("CrosswordPro");
-    expect(signup.user.dictionaryRole).toBe("user");
-    expect(signup.user.isSuperadmin).toBe(false);
+    expect(signup.user.dictionaryRole).toBe("editor");
+    expect(signup.user.isSuperadmin).toBe(true);
     expect(verifySessionToken(signup.token)?.profile.id).toBe(signup.user.id);
 
     const dupEmail = signupAccountWithPassword({
@@ -115,47 +115,15 @@ describe("serverAuth password authentication", () => {
     });
   });
 
-  it("requires legacy seeded accounts to claim an initial password once and locks afterwards", () => {
+  it("rejects login for unseeded accounts when no mock users exist", () => {
     const firstAttempt = loginAccountWithPassword({
       identifier: "sandi.klemencic@gmail.com",
       password: "AnyPassword1!",
     });
     expect(firstAttempt).toMatchObject({
       ok: false,
-      error: "password_setup_required",
-      pendingAccount: {
-        email: "sandi.klemencic@gmail.com",
-        nickname: "sandi.klemencic",
-      },
+      error: "invalid_credentials",
     });
-
-    const claim = claimInitialAccountPassword({
-      identifier: "sandi.klemencic@gmail.com",
-      newPassword: "SandiNewPass1!",
-    });
-    expect(claim.ok).toBe(true);
-    if (!claim.ok) return;
-    expect(claim.user.forumRole).toBe("editor");
-
-    // Re-claiming must be blocked once a password hash exists
-    const reClaim = claimInitialAccountPassword({
-      identifier: "sandi.klemencic@gmail.com",
-      newPassword: "HijackPass1!",
-    });
-    expect(reClaim).toMatchObject({ ok: false, error: "already_claimed" });
-
-    // Login now verifies the claimed password
-    const badLogin = loginAccountWithPassword({
-      identifier: "sandi.klemencic@gmail.com",
-      password: "WrongPassword1!",
-    });
-    expect(badLogin).toMatchObject({ ok: false, error: "invalid_credentials" });
-
-    const goodLogin = loginAccountWithPassword({
-      identifier: "sandi.klemencic",
-      password: "SandiNewPass1!",
-    });
-    expect(goodLogin.ok).toBe(true);
   });
 
   it("verifies current password on change and rotates session token version", () => {

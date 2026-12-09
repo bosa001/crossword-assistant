@@ -518,7 +518,7 @@ CREATE POLICY "user_groups_select_owner_or_member"
     owner_id = auth.uid()
     OR EXISTS (
       SELECT 1 FROM public.user_group_members m
-      WHERE m.group_id = id AND m.user_id = auth.uid()
+      WHERE m.group_id = user_groups.id AND m.user_id = auth.uid()
     )
   );
 

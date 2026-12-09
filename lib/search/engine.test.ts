@@ -8,7 +8,7 @@ import {
   splitTextHighlightSegments,
   wildcardToRegex,
 } from "./engine";
-import { MOCK_LANGUAGES, MOCK_WORDS } from "@/lib/mocks/data";
+import { MOCK_LANGUAGES, MOCK_WORDS } from "@/lib/mocks/testFixtures";
 
 describe("wildcardToRegex", () => {
   it("converts ? to single character and * to any sequence", () => {

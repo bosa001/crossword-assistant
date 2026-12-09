@@ -190,6 +190,7 @@ function ForumContent() {
         categories[0]?.id ??
         1;
       const isMockWotd =
+        Boolean(MOCK_WORD_OF_THE_DAY.word) &&
         discussWord.toUpperCase() === MOCK_WORD_OF_THE_DAY.word.toUpperCase();
       const meaningText = isMockWotd
         ? locale === "sl"

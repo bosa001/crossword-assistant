@@ -464,6 +464,7 @@ export function LandingDemoCard() {
       {/* Word of the Day */}
       {(() => {
         const wotdWord = MOCK_WORD_OF_THE_DAY.word;
+        if (!wotdWord) return null;
         const wotdLetters = Array.from(wotdWord);
         const wotdMeaning =
           locale === "sl"

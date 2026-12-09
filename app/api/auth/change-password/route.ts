@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isTrustedSameOriginRequest } from "@/lib/auth/serverAuth";
+import { isPasswordStrong, safeJsonParse } from "@/lib/security/validation";
+import { createClient } from "@/lib/supabase/server";
 import {
-  changeAccountPassword,
-  getAuthenticatedRecordFromRequest,
-  isTrustedSameOriginRequest,
-  setSessionCookieOnResponse,
-} from "@/lib/auth/serverAuth";
-import { safeJsonParse } from "@/lib/security/validation";
+  mapSupabaseProfileToUserProfile,
+  type SupabaseProfileRow,
+} from "@/lib/supabase/profile";
 
 const MAX_BODY_BYTES = 4096;
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
@@ -18,15 +18,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const authenticated = getAuthenticatedRecordFromRequest(request);
-  if (!authenticated) {
-    return NextResponse.json(
-      { ok: false, error: "unauthorized" },
-      { status: 401, headers: NO_STORE_HEADERS }
-    );
-  }
-
   try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user || !user.email) {
+      return NextResponse.json(
+        { ok: false, error: "unauthorized" },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
+    }
+
     const raw = await request.text();
     if (!raw || raw.length > MAX_BODY_BYTES) {
       return NextResponse.json(
@@ -51,30 +56,57 @@ export async function POST(request: NextRequest) {
     const newPassword =
       typeof parsed.newPassword === "string" ? parsed.newPassword : "";
 
-    const result = changeAccountPassword({
-      userId: authenticated.profile.id,
-      currentPassword,
-      newPassword,
-    });
-
-    if (!result.ok) {
+    if (!currentPassword) {
       return NextResponse.json(
-        { ok: false, error: result.error },
-        { status: result.status, headers: NO_STORE_HEADERS }
+        { ok: false, error: "invalid_current_password" },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const response = NextResponse.json(
+    if (!isPasswordStrong(newPassword)) {
+      return NextResponse.json(
+        { ok: false, error: "password_complexity" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      return NextResponse.json(
+        { ok: false, error: "invalid_current_password" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const { error: updateError } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (updateError) {
+      return NextResponse.json(
+        { ok: false, error: "password_complexity" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const { data: profileRow } = await supabase
+      .from("profiles")
+      .select(
+        "id, nickname, email, avatar_url, default_language_code, plan_tier, dictionary_role, forum_role, is_superadmin, deleted_at"
+      )
+      .eq("id", user.id)
+      .single<SupabaseProfileRow>();
+
+    return NextResponse.json(
       {
         ok: true,
-        user: result.user,
-        token: result.token,
-        hasPassword: result.hasPassword,
+        user: profileRow ? mapSupabaseProfileToUserProfile(profileRow) : null,
+        hasPassword: true,
       },
       { status: 200, headers: NO_STORE_HEADERS }
     );
-    setSessionCookieOnResponse(response, request, result.token);
-    return response;
   } catch {
     return NextResponse.json(
       { ok: false, error: "invalid_input" },

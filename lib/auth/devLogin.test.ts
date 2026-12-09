@@ -36,7 +36,7 @@ describe("devLogin", () => {
     });
   });
 
-  it("assigns editor status in both dictionary and forum roles for sandi.klemencic", () => {
+  it("builds a standard user profile when no mock users are seeded", () => {
     const profile = buildDevUserFromEmail("  sandi.klemencic@gmail.com ");
     expect(profile).toEqual({
       id: "mock-sandi.klemencic@gmail.com",
@@ -44,8 +44,8 @@ describe("devLogin", () => {
       email: "sandi.klemencic@gmail.com",
       defaultLanguageCode: "en",
       planTier: "free",
-      dictionaryRole: "editor",
-      forumRole: "editor",
+      dictionaryRole: "user",
+      forumRole: "user",
       isSuperadmin: false,
     });
   });

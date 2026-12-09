@@ -4,7 +4,7 @@ import {
   MOCK_MANAGED_USERS,
   MOCK_SUBMISSIONS,
   MOCK_WORDS,
-} from "@/lib/mocks/data";
+} from "@/lib/mocks/testFixtures";
 import type { DictionarySubmission, UserProfile } from "@/lib/types/domain";
 import {
   FREE_MONTHLY_SUBMISSION_LIMIT,

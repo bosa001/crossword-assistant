@@ -2,13 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   deleteUserGroupInList,
   getGroupsForUser,
-  getInitialUserGroups,
   removeMemberFromAllGroups,
   resolvePrivateTopicParticipants,
   upsertUserGroupInList,
 } from "./groups";
 import { canUserAccessTopic } from "@/lib/forum/store";
+import { MOCK_USER_GROUPS } from "@/lib/mocks/testFixtures";
 import type { ForumTopic, UserProfile } from "@/lib/types/domain";
+
+function getTestUserGroups() {
+  return MOCK_USER_GROUPS.map((g) => ({
+    ...g,
+    memberNicknames: [...g.memberNicknames],
+  }));
+}
 
 const OWNER_USER: UserProfile = {
   id: "mock-user-1",
@@ -41,7 +48,7 @@ const AVAILABLE_MEMBERS = [
 
 describe("user groups store & private forum resolution", () => {
   it("lists groups scoped to owner and validates create/edit/delete", () => {
-    const initial = getInitialUserGroups();
+    const initial = getTestUserGroups();
     const samGroups = getGroupsForUser(initial, OWNER_USER);
     expect(samGroups.some((g) => g.id === "group-crossword-club")).toBe(true);
     expect(samGroups.some((g) => g.id === "group-editorial-team")).toBe(false);
@@ -96,7 +103,7 @@ describe("user groups store & private forum resolution", () => {
   });
 
   it("expands selected groups and individual members without duplicates and grants access", () => {
-    const groups = getGroupsForUser(getInitialUserGroups(), OWNER_USER);
+    const groups = getGroupsForUser(getTestUserGroups(), OWNER_USER);
     const resolved = resolvePrivateTopicParticipants({
       individualNicknames: ["VocabPro", "SynonymNinja"],
       selectedGroupIds: ["group-crossword-club"],
@@ -146,7 +153,7 @@ describe("user groups store & private forum resolution", () => {
   });
 
   it("removes a soft-deleted user from all groups while keeping other members", () => {
-    const initial = getInitialUserGroups();
+    const initial = getTestUserGroups();
     const res = removeMemberFromAllGroups(
       initial,
       { id: "user-guru", nickname: "puzzleguru" },

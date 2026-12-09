@@ -22,12 +22,14 @@ function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next");
+  const accountCreated = searchParams.get("created") === "1";
+  const prefilledEmail = searchParams.get("email") ?? "";
   const redirectTarget = getSafeRedirectTarget(rawNext);
   const signupHref = rawNext
     ? `/signup?next=${encodeURIComponent(redirectTarget)}`
     : "/signup";
 
-  const [identifier, setIdentifier] = useState("");
+  const [identifier, setIdentifier] = useState(prefilledEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [pendingSetupAccount, setPendingSetupAccount] = useState<{
@@ -52,6 +54,8 @@ function LoginFormContent() {
         return t.auth.validation.passwordComplexity;
       case "account_deleted":
         return t.auth.validation.accountDeleted;
+      case "email_not_confirmed":
+        return "Please confirm your email address before signing in.";
       case "rate_limited":
         return t.auth.validation.rateLimited;
       case "invalid_credentials":
@@ -292,6 +296,15 @@ function LoginFormContent() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {accountCreated && !error && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            Account created successfully! Please check your email to confirm
+            your address, then sign in.
+          </div>
+        )}
         {error && (
           <div
             role="alert"

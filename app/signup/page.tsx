@@ -108,6 +108,17 @@ function SignUpFormContent() {
       return;
     }
     setPassword("");
+    if (res.requiresEmailConfirmation) {
+      const params = new URLSearchParams({ created: "1" });
+      if (res.email ?? emailCheck.value) {
+        params.set("email", res.email ?? emailCheck.value);
+      }
+      if (rawNext) {
+        params.set("next", redirectTarget);
+      }
+      router.push(`/login?${params.toString()}`);
+      return;
+    }
     router.push(redirectTarget);
   };
 

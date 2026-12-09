@@ -34,7 +34,9 @@ import {
 
 export interface AuthActionResult {
   ok: boolean;
-  error?: ServerAuthErrorCode | "network_error";
+  error?: ServerAuthErrorCode | "email_not_confirmed" | "network_error";
+  requiresEmailConfirmation?: boolean;
+  email?: string;
   pendingAccount?: {
     email: string;
     nickname: string;
@@ -193,9 +195,11 @@ interface AuthApiResponse {
   ok?: boolean;
   authenticated?: boolean;
   user?: UserProfile | null;
-  token?: string;
+  token?: string | null;
   hasPassword?: boolean;
-  error?: ServerAuthErrorCode;
+  requiresEmailConfirmation?: boolean;
+  email?: string;
+  error?: ServerAuthErrorCode | "email_not_confirmed";
   pendingAccount?: {
     email: string;
     nickname: string;
@@ -296,24 +300,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setHasPassword(Boolean(data.hasPassword));
 
           const managedUsers = loadManagedUsers();
-          const deleted = findDeletedAccountMatch(managedUsers, {
-            id: data.user.id,
-            email: data.user.email,
-            nickname: data.user.nickname,
-          });
-          if (deleted) {
-            inMemoryAccessToken = null;
-            persist(null);
-            return;
-          }
-          const synced = syncManagedUserFields(data.user, managedUsers);
           const currentUser = getClientAuthSnapshot();
-          if (!currentUser || currentUser.id !== synced.id) {
-            persist(synced);
-            const updatedList = ensureUserInManagedList(managedUsers, synced);
+          if (
+            !currentUser ||
+            currentUser.id !== data.user.id ||
+            currentUser.isSuperadmin !== data.user.isSuperadmin ||
+            currentUser.dictionaryRole !== data.user.dictionaryRole ||
+            currentUser.forumRole !== data.user.forumRole ||
+            currentUser.planTier !== data.user.planTier
+          ) {
+            persist(data.user);
+            const updatedList = ensureUserInManagedList(managedUsers, data.user);
             if (updatedList !== managedUsers) {
               saveManagedUsers(updatedList);
             }
+          }
+        } else if (data.authenticated === false) {
+          inMemoryAccessToken = null;
+          if (getClientAuthSnapshot() !== null) {
+            persist(null);
           }
         }
       })
@@ -341,7 +346,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const applyAuthenticatedResponse = (
     data: AuthApiResponse
   ): AuthActionResult => {
-    if (!data.ok || !data.user || !data.token) {
+    if (data.ok && data.requiresEmailConfirmation) {
+      return {
+        ok: true,
+        requiresEmailConfirmation: true,
+        email: data.email,
+      };
+    }
+
+    if (!data.ok || !data.user) {
       return {
         ok: false,
         error: data.error ?? "invalid_credentials",
@@ -349,25 +362,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    const managedUsers = loadManagedUsers();
-    const deleted = findDeletedAccountMatch(managedUsers, {
-      id: data.user.id,
-      email: data.user.email,
-      nickname: data.user.nickname,
-    });
-    if (deleted) {
-      inMemoryAccessToken = null;
-      void fetch("/api/auth/logout", {
-        method: "POST",
-        headers: { "X-Requested-With": "XMLHttpRequest" },
-        credentials: "same-origin",
-      }).catch(() => {});
-      return { ok: false, error: "account_deleted" };
-    }
-
-    inMemoryAccessToken = data.token;
+    inMemoryAccessToken = data.token ?? null;
     setHasPassword(Boolean(data.hasPassword));
-    persistSessionAndRegisterMember(data.user, managedUsers);
+    persist(data.user);
+    const managedUsers = loadManagedUsers();
+    const updatedList = ensureUserInManagedList(managedUsers, data.user);
+    if (updatedList !== managedUsers) {
+      saveManagedUsers(updatedList);
+    }
     return { ok: true };
   };
 
@@ -483,10 +485,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       const data = (await res.json()) as AuthApiResponse;
-      if (!data.ok || !data.token) {
+      if (!data.ok) {
         return { ok: false, error: data.error ?? "unauthorized" };
       }
-      inMemoryAccessToken = data.token;
+      if (data.token) {
+        inMemoryAccessToken = data.token;
+      }
       setHasPassword(true);
       return { ok: true };
     } catch {
