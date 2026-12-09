@@ -130,7 +130,16 @@ function getStore(): ServerAuthStoreState {
   return globalForAuth.__caServerAuthStore;
 }
 
-export function resetServerAuthStoreForTests(): void {
+export function resetServerAuthStoreForTests(options?: {
+  seeded?: boolean;
+}): void {
+  if (options?.seeded === false) {
+    globalForAuth.__caServerAuthStore = {
+      accountsById: new Map(),
+      failedAttempts: new Map(),
+    };
+    return;
+  }
   globalForAuth.__caServerAuthStore = buildSeededStore();
 }
 
@@ -354,6 +363,7 @@ export function signupAccountWithPassword(input: {
     }
   }
 
+  const isFirstUser = store.accountsById.size === 0;
   const id = `user-${crypto.randomUUID()}`;
   const profile: UserProfile = {
     id,
@@ -361,9 +371,9 @@ export function signupAccountWithPassword(input: {
     email: emailCheck.value,
     defaultLanguageCode: "en",
     planTier: "free",
-    dictionaryRole: "user",
-    forumRole: "user",
-    isSuperadmin: false,
+    dictionaryRole: isFirstUser ? "editor" : "user",
+    forumRole: isFirstUser ? "editor" : "user",
+    isSuperadmin: isFirstUser,
   };
 
   const record: ServerAccountRecord = {

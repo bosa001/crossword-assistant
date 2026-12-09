@@ -54,6 +54,32 @@ describe("serverAuth password authentication", () => {
     expect(dupNick).toMatchObject({ ok: false, error: "nickname_taken" });
   });
 
+  it("grants editor roles and superadmin status automatically to the first user when no users exist yet", () => {
+    resetServerAuthStoreForTests({ seeded: false });
+
+    const firstSignup = signupAccountWithPassword({
+      nickname: "FounderUser",
+      email: "founder@example.com",
+      password: "FounderPass1!",
+    });
+    expect(firstSignup.ok).toBe(true);
+    if (!firstSignup.ok) return;
+    expect(firstSignup.user.dictionaryRole).toBe("editor");
+    expect(firstSignup.user.forumRole).toBe("editor");
+    expect(firstSignup.user.isSuperadmin).toBe(true);
+
+    const secondSignup = signupAccountWithPassword({
+      nickname: "SecondUser",
+      email: "second@example.com",
+      password: "SecondPass1!",
+    });
+    expect(secondSignup.ok).toBe(true);
+    if (!secondSignup.ok) return;
+    expect(secondSignup.user.dictionaryRole).toBe("user");
+    expect(secondSignup.user.forumRole).toBe("user");
+    expect(secondSignup.user.isSuperadmin).toBe(false);
+  });
+
   it("verifies passwords on login by email or nickname and rejects wrong passwords", () => {
     signupAccountWithPassword({
       nickname: "GridSolver",

@@ -152,6 +152,8 @@ CREATE TRIGGER set_profiles_updated_at
   EXECUTE FUNCTION public.trg_set_updated_at();
 
 -- Automatically provision a profile when a user signs up via Supabase Auth
+-- The very first user created in an empty profiles table automatically receives
+-- editor roles (dictionary & forum) and superadmin status.
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -164,7 +166,14 @@ DECLARE
   candidate_nick TEXT;
   suffix INTEGER := 0;
   raw_avatar TEXT;
+  is_first_user BOOLEAN := FALSE;
 BEGIN
+  -- Serialize first-user check so concurrent signups cannot both claim superadmin
+  PERFORM pg_advisory_xact_lock(88421001);
+
+  SELECT NOT EXISTS (SELECT 1 FROM public.profiles)
+    INTO is_first_user;
+
   raw_nick := COALESCE(
     NULLIF(trim(NEW.raw_user_meta_data ->> 'nickname'), ''),
     NULLIF(trim(NEW.raw_user_meta_data ->> 'full_name'), ''),
@@ -194,7 +203,10 @@ BEGIN
     nickname,
     email,
     avatar_url,
-    default_language_code
+    default_language_code,
+    dictionary_role,
+    forum_role,
+    is_superadmin
   )
   VALUES (
     NEW.id,
@@ -204,7 +216,10 @@ BEGIN
     COALESCE(
       NULLIF(lower(trim(NEW.raw_user_meta_data ->> 'default_language_code')), ''),
       'en'
-    )
+    ),
+    CASE WHEN is_first_user THEN 'editor' ELSE 'user' END,
+    CASE WHEN is_first_user THEN 'editor' ELSE 'user' END,
+    is_first_user
   )
   ON CONFLICT (id) DO NOTHING;
 
