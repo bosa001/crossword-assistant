@@ -1,0 +1,6 @@
+{
+  "name": "Crossword-assistant",
+  "description": "Solve clues, match patterns with ? and *, and explore Slovenian & English meanings in milliseconds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-primary: #f7d155;
+  --color-primary-hover: #ecc035;
+  --color-primary-foreground: #1c180d;
+  --color-bg-light: #f8f8f5;
+  --color-bg-dark: #1c190e;
+  --color-surface-light: #ffffff;
+  --color-surface-dark: #262113;
+  --color-hero-bg: #262114;
+  --color-ink-light: #1c180d;
+  --color-ink-dark: #f5f2e8;
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+    background-color: var(--color-bg-light);
+    color: var(--color-ink-light);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .dark body {
+    background-color: var(--color-bg-dark);
+    color: var(--color-ink-dark);
+  }
+}
+
+.crossword-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(247, 209, 85, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(247, 209, 85, 0.08) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.tiptap:focus {
+  outline: none;
+}
+
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  opacity: 0.45;
+}

@@ -1,0 +1,188 @@
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Word Search App - Add New Submission</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;900&amp;family=Space+Grotesk:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#f7d155",
+                        "background-light": "#f8f8f5",
+                        "background-dark": "#221e10",
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "sans-serif"],
+                        "body": ["Noto Sans", "sans-serif"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+</head><body class="bg-background-light dark:bg-background-dark font-display text-[#1c180d] dark:text-[#f8f8f5] overflow-hidden antialiased">
+<div class="flex flex-col h-screen w-full">
+<header class="flex-shrink-0 flex items-center justify-between border-b border-[#e6e2d6] dark:border-[#3a3629] bg-[#fcfbf8] dark:bg-[#2a261a] px-6 py-3 md:px-10 h-20">
+<div class="flex items-center gap-3">
+<div class="size-10 flex items-center justify-center">
+<svg fill="none" height="32" viewBox="0 0 32 32" width="32" xmlns="http://www.w3.org/2000/svg">
+<rect fill="#F7D155" height="24" rx="1" width="10" x="4" y="4"></rect>
+<rect fill="#F7D155" height="16" rx="1" width="10" x="14" y="12"></rect>
+<rect fill="#F7D155" height="8" rx="1" width="10" x="24" y="20"></rect>
+</svg>
+</div>
+<h2 class="text-2xl font-bold leading-tight tracking-tight text-[#1c180d] dark:text-white">WordSearchApp</h2>
+</div>
+<nav class="hidden md:flex items-center gap-10">
+<a class="text-[#1c180d] dark:text-[#e0ded7] hover:text-primary dark:hover:text-primary font-bold text-lg transition-colors" href="#">Home</a>
+<a class="text-[#1c180d] dark:text-[#e0ded7] hover:text-primary dark:hover:text-primary font-bold text-lg transition-colors" href="#">Dashboard</a>
+<a class="text-[#1c180d] dark:text-[#e0ded7] hover:text-primary dark:hover:text-primary font-bold text-lg transition-colors" href="#">Forum</a>
+</nav>
+<div class="flex items-center gap-4">
+<button class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#e6e2d6] dark:border-[#3a3629] bg-[#fcfbf8] dark:bg-[#2a261a] hover:bg-gray-50 dark:hover:bg-[#363225] text-sm font-bold text-[#1c180d] dark:text-white transition-colors">
+<span class="material-symbols-outlined text-lg">translate</span>
+                EN
+            </button>
+<button class="p-2 rounded-lg border border-[#e6e2d6] dark:border-[#3a3629] bg-[#fcfbf8] dark:bg-[#2a261a] hover:bg-gray-50 dark:hover:bg-[#363225] text-[#1c180d] dark:text-white transition-colors">
+<span class="material-symbols-outlined text-lg">dark_mode</span>
+</button>
+<div class="h-8 w-px bg-[#e6e2d6] dark:bg-[#3a3629]"></div>
+<span class="font-bold text-[#1c180d] dark:text-white hidden sm:inline-block">Sam_WordNerd</span>
+<button class="px-4 py-1.5 rounded-lg border border-primary text-primary dark:text-primary bg-transparent hover:bg-primary hover:text-[#1c180d] font-bold text-sm transition-all">
+                Logout
+            </button>
+</div>
+</header>
+<div class="flex flex-1 overflow-hidden">
+<aside class="hidden lg:flex w-72 flex-col border-r border-[#e6e2d6] dark:border-[#3a3629] bg-[#fcfbf8] dark:bg-[#2a261a]">
+<div class="flex flex-col h-full p-4">
+<div class="flex flex-col gap-6">
+<div class="flex items-center gap-3 px-2">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-12 shadow-sm border border-[#e6e2d6] dark:border-[#4a4639]" data-alt="User avatar showing a stylized fox face" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuD3v9kqdltxnt2oWpA6jg00akuhW5tkaD_e58W4wJv3EgQbh2lH6D069p_lUMcv0jqRMAoJaRga9T1YsBbvBUuS4NOyjSnwlc3nIdoneXIot24hE-U29ksPykgTbnaU8AcdR0s-RdN_lUaKNLFaRFmy6Gf6rYqOS6Fvv05OlwKD0kJ7d9Kskikh4lzdXW4TaSwXW5--jED2aIcvf59U01v05OOr-qC0CS1glOh3YXNcnZa7fBzG7Akn2ff4vIeFRX99ad8M9GoMdw");'>
+</div>
+<div class="flex flex-col">
+<h1 class="text-base font-bold leading-tight dark:text-white">WordMaster99</h1>
+<p class="text-[#9c8949] text-xs font-medium uppercase tracking-wide">Free Member</p>
+</div>
+</div>
+<nav class="flex flex-col gap-2">
+<a class="flex items-center gap-3 px-3 py-3 rounded-lg bg-primary shadow-sm" href="#">
+<span class="material-symbols-outlined text-[#1c180d] font-bold">menu_book</span>
+<p class="text-[#1c180d] text-sm font-bold leading-normal">Manage dictionary</p>
+</a>
+<a class="flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#f4f1e7] dark:hover:bg-[#363225] group transition-colors" href="#">
+<span class="material-symbols-outlined text-[#1c180d] dark:text-[#e0ded7] group-hover:text-primary transition-colors">group</span>
+<p class="text-sm font-medium leading-normal dark:text-[#e0ded7]">Users</p>
+</a>
+<a class="flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#f4f1e7] dark:hover:bg-[#363225] group transition-colors" href="#">
+<span class="material-symbols-outlined text-[#1c180d] dark:text-[#e0ded7] group-hover:text-primary transition-colors">bar_chart</span>
+<p class="text-sm font-medium leading-normal dark:text-[#e0ded7]">Stats</p>
+</a>
+<a class="flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-[#f4f1e7] dark:hover:bg-[#363225] group transition-colors" href="#">
+<span class="material-symbols-outlined text-[#1c180d] dark:text-[#e0ded7] group-hover:text-primary transition-colors">settings</span>
+<p class="text-sm font-medium leading-normal dark:text-[#e0ded7]">Settings</p>
+</a>
+</nav>
+</div>
+</div>
+</aside>
+<main class="flex-1 flex flex-col min-w-0 bg-background-light dark:bg-background-dark overflow-y-auto">
+<div class="w-full max-w-[800px] mx-auto px-4 py-6 md:px-8">
+<div class="flex items-center justify-between mb-8">
+<div>
+<h1 class="text-3xl font-black leading-tight tracking-[-0.033em] text-[#1c180d] dark:text-white mb-1">Add New Submission</h1>
+<p class="text-[#9c8949] dark:text-[#d4c59a] text-sm font-normal">Contribute a new word or meaning to the global dictionary.</p>
+</div>
+</div>
+<div class="bg-white dark:bg-[#2a261a] rounded-xl p-5 md:p-6 mb-4">
+<form class="space-y-3">
+<div class="space-y-1">
+<label class="block text-sm font-bold text-[#1c180d] dark:text-[#e0ded7]" for="language">
+                                    Dictionary Language
+                                </label>
+<div class="relative">
+<select class="w-full appearance-none rounded-xl border-[3px] border-[#fdf3d1] dark:border-[#3a3629] bg-white dark:bg-[#302c21] pl-4 pr-10 py-3 text-lg font-bold text-[#1c180d] dark:text-white focus:border-primary focus:ring-0 outline-none transition-all shadow-sm" id="language" name="language">
+<option value="en">English</option>
+<option value="sl">Slovenian</option>
+<option value="es">Spanish</option>
+<option value="de">German</option>
+<option value="fr">French</option>
+</select>
+<div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-[#8a8a8a]">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" viewBox="0 0 24 24">
+<path d="M19 9l-7 7-7-7"></path>
+</svg>
+<div class="absolute right-[19px] top-[15px] pointer-events-none text-primary">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" viewBox="0 0 24 24">
+<path d="M19 9l-3 3"></path>
+</svg>
+</div>
+</div>
+</div>
+</div>
+<div class="space-y-1">
+<label class="block text-sm font-bold text-[#1c180d] dark:text-[#e0ded7]" for="word">
+                                    Word
+                                </label>
+<input class="w-full rounded-lg border border-[#e6e2d6] dark:border-[#3a3629] bg-[#fcfbf8] dark:bg-[#302c21] px-3 py-2 text-[#1c180d] dark:text-white placeholder-gray-300 dark:placeholder-gray-600 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-shadow" id="word" name="word" placeholder="Enter the word..." type="text"/>
+</div>
+<div class="space-y-1">
+<label class="block text-sm font-bold text-[#1c180d] dark:text-[#e0ded7]" for="meaning">
+                                    Meaning
+                                </label>
+<textarea class="w-full rounded-lg border border-[#e6e2d6] dark:border-[#3a3629] bg-[#fcfbf8] dark:bg-[#302c21] px-3 py-2 text-[#1c180d] dark:text-white placeholder-gray-300 dark:placeholder-gray-600 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-shadow min-h-[100px] resize-y" id="meaning" name="meaning" placeholder="Enter the definition..."></textarea>
+</div>
+<div class="pt-2 flex items-center justify-end gap-3">
+<button class="px-4 py-2 rounded-lg border border-[#e6e2d6] dark:border-[#3a3629] bg-transparent hover:bg-gray-50 dark:hover:bg-[#363225] text-[#5d5438] dark:text-[#a39e8a] font-bold text-sm transition-colors" type="button">
+                                    Cancel
+                                </button>
+<button class="bg-primary hover:bg-[#eac446] text-[#1c180d] font-bold py-2 px-5 rounded-lg shadow-sm transition-colors flex items-center gap-2" type="submit">
+<span class="material-symbols-outlined text-xl">save</span>
+                                    Submit Entry
+                                </button>
+</div>
+</form>
+</div>
+<div class="space-y-4">
+<div class="bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 rounded-lg p-4 flex items-start gap-3">
+<span class="material-symbols-outlined text-red-600 dark:text-red-400 mt-0.5">warning</span>
+<div>
+<h3 class="text-sm font-bold text-red-800 dark:text-red-300">Duplicate Entry Found</h3>
+<p class="text-sm text-red-700 dark:text-red-400 mt-1">The word "Serendipity" already exists in our dictionary. Please review the existing entry below before submitting.</p>
+</div>
+</div>
+<div class="rounded-xl overflow-hidden shadow-sm bg-white dark:bg-[#2a261a]">
+<div class="bg-[#facc48] px-6 py-4 grid grid-cols-12 gap-4">
+<div class="col-span-3 text-sm font-bold uppercase tracking-wider text-[#3d3319]">Word</div>
+<div class="col-span-2 text-sm font-bold uppercase tracking-wider text-[#3d3319]">Freq</div>
+<div class="col-span-7 text-sm font-bold uppercase tracking-wider text-[#3d3319]">Meaning</div>
+</div>
+<div class="px-6 py-5 grid grid-cols-12 gap-4 border-b last:border-0 border-[#f0ede6] dark:border-[#3a3629] items-start">
+<div class="col-span-3">
+<h3 class="text-lg font-bold text-[#1c180d] dark:text-white leading-tight">Serendipity</h3>
+</div>
+<div class="col-span-2 pt-0.5">
+<span class="inline-block px-2.5 py-1 bg-[#fdf2d0] dark:bg-[#3a3629] text-[#5d5438] dark:text-[#a39e8a] text-xs font-bold rounded shadow-sm border border-[#e6e2d6] dark:border-[#4a4639]">High</span>
+</div>
+<div class="col-span-7 space-y-4">
+<p class="text-[#5d5438] dark:text-[#d4c59a] text-base leading-relaxed">
+                The occurrence and development of events by chance in a happy or beneficial way.
+            </p>
+<div class="h-px w-full bg-[#f6d768]/50 dark:bg-[#3a3629]"></div>
+<p class="text-[#5d5438] dark:text-[#d4c59a] text-base leading-relaxed">
+                Good fortune; luck.
+            </p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div></body></html>

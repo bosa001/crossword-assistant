@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Word Search App - Main Screen</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style type="text/tailwindcss">
+        .material-symbols-outlined {
+            font-variation-settings:
+            'FILL' 0,
+            'wght' 400,
+            'GRAD' 0,
+            'opsz' 24
+        }
+        @keyframes fill-in {
+            0% { opacity: 0; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .animate-fill-in {
+            animation: fill-in 0.5s ease-out forwards;
+        }
+    </style>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "primary": "#f7d155",
+              "background-light": "#f8f8f5",
+              "background-dark": "#221e10",
+              "hero-bg": "#2C281C",
+            },
+            fontFamily: {
+              "display": ["Space Grotesk", "sans-serif"]
+            },
+            borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+            fontSize: {
+              '15px': '15px',
+              '17px': '17px',
+            },
+            boxShadow: {
+              'card-float': '0 20px 40px -10px rgba(0, 0, 0, 0.1)',
+            }
+          },
+        },
+      }
+    </script>
+</head>
+<body class="font-display bg-background-light dark:bg-background-dark text-[#221e10] dark:text-background-light">
+<div class="relative flex min-h-screen w-full flex-col">
+<header class="sticky top-0 z-50 flex items-center justify-between whitespace-nowrap border-b border-solid border-primary/20 dark:border-primary/10 bg-background-light/80 dark:bg-background-dark/80 px-10 py-3 backdrop-blur-sm">
+<div class="flex items-center gap-4 text-[#1c180d] dark:text-background-light">
+<div class="size-[35px] text-primary">
+<svg fill="currentColor" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+<path d="M4 4H17.3334V17.3334H30.6666V30.6666H44V44H4V4Z"></path>
+</svg>
+</div>
+<h2 class="text-[29px] font-bold leading-tight tracking-[-0.015em]">WordSearchApp</h2>
+</div>
+<nav class="hidden md:flex items-center gap-9">
+<a class="text-17px font-medium leading-normal text-[#1c180d] dark:text-background-light hover:text-primary dark:hover:text-primary" href="#">Home</a>
+<a class="text-17px font-medium leading-normal text-[#1c180d] dark:text-background-light hover:text-primary dark:hover:text-primary" href="#">Dashboard</a>
+<a class="text-17px font-medium leading-normal text-[#1c180d] dark:text-background-light hover:text-primary dark:hover:text-primary" href="#">Forum</a>
+</nav>
+<div class="flex items-center gap-3">
+<button class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 text-[#1c180d] dark:text-background-light gap-2 text-base font-bold leading-normal tracking-[0.015em] min-w-0 px-3">
+<span class="material-symbols-outlined text-base">translate</span>
+<span>EN</span>
+</button>
+<button class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 text-[#1c180d] dark:text-background-light gap-2 text-base font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5">
+<span class="material-symbols-outlined text-base">dark_mode</span>
+</button>
+<div class="hidden md:flex items-center gap-3 pl-2 border-l border-primary/20 dark:border-primary/10 ml-1">
+<span class="text-17px font-bold text-[#1c180d] dark:text-background-light">Sam_WordNerd</span>
+</div>
+<button class="hidden md:flex min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 px-4 bg-transparent border border-primary/40 hover:bg-primary/10 text-[#1c180d] dark:text-background-light text-17px font-bold leading-normal tracking-[0.015em] transition-colors ml-2">
+<span class="truncate">Logout</span>
+</button>
+</div>
+</header>
+<main class="flex flex-1">
+<aside class="hidden xl:block w-72 sticky top-[68px] h-[calc(100vh-68px)] p-6 shrink-0">
+<div class="flex h-full flex-col justify-start bg-background-light dark:bg-background-dark p-4 rounded-lg border border-primary/20 dark:border-primary/10 shadow-sm">
+<div class="flex flex-col gap-4">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary text-2xl">forum</span>
+<h1 class="text-[#1c180d] dark:text-background-light text-[16px] font-medium leading-normal">Recent Forum Posts</h1>
+</div>
+<div class="flex flex-col gap-4">
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">New Feature Discussion</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 1" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuACJRqt34wy1Nm0kwgfRz1kPjzte_nRfkjXVFw7zCIJZQ9IYq-t2jHFMtdWj2oMx9rK5XPH2n-4Mzz4QhX84y7S-IDm2C1wZjdhxKf03IhUVKgLex3LPyULFm4Hgb0L0fO_7dF4FnV39XCU3TLWtTVHO_J7XhGhT3YP_bEu4nyRi5b8-bc6lGhge8Qe0wjfqDrqdSYH-gQi5uoGFZvCNmm9EAe2kdh_QRAv_y5GNxj8zpfbRoqM6Tv8yI0YaU0PGfj9i_9z1Hu5-Q");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">AlexMorgan <span class="text-xs font-normal opacity-60">· 2h ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">Can anyone find a 7-letter word with 'q' but no 'u'?</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Bug Report: Search Function</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 2" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDfCBcPfvs9iy6slWlFyCgS5L8pNjSIWfwvHObPWKL8qBRl3Kq-R4Tw2i1roKSNPblGelyNGVbEHhAJSMivj5fkDTLyxQDEcrOeQIuSxHPlC44JcuG3wtQbKQvsmX-3jhZyM2q9Gl27pvhTsPLdwSpbf41W2H0W8-Fnf27svkLgi37GnCmyoczWJl27UlcxmUW2kjRpRW-ypStqxTAlERJgtpq9b9l8q1CM4FYrqR1oyoxPxNerg16rL8tsdNDVzvIUB9sWOpSQ7A");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">JaneDoe <span class="text-xs font-normal opacity-60">· 5h ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">The Word of the Day was a tough one today!</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Tips for Advanced Filters</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 3" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAu9vUnzFb89pns4C3OLHgeAv84djwFxoIkKV18D_yqcqTukAbW0OnGmiOPua87Q5nSuuNhDd2H3jEO7LzRrYXn4i_uRr5SIk7ehsbGeTLq1k5tOr7rHt5M6F0a6XRAJ_mngmLT4s5Wf9F-b_arDzjoRtBRkD8b3rTvEOq5VDDvJwzVibovfv5ILX8uhhhBbFW_quKdfijVV8UIT1CCPZMvHLeFOBzG26wsNnRFTh0QMm-zE7nkVo1DlkFtMTQawgBCafK8T-Ntxg");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">ChrisP <span class="text-xs font-normal opacity-60">· 1d ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">Feature request: search by definition?</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Community Word Suggestions</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 4" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDQnTlX7jss53mBH7AFgGnKNk_M47WM8UGKV8HfFiYiS8AHK4vYOgMF4J3yN_fXt05bVELdi3L6JXlYSh7GLsPZ8QtWJSjX_iUCMWCmUORpVVE8ZpwvWmzvzAJQPEEpRn1IRhyzOsy2ynvXtOwRQnNd1rQzUt0Q0dSyq98U1T-wmJm5Vwm-Ac9JjQN_St76-SQAWc8zBpjnDZ7mat2ErG3L4d8fF4B2s4uQrhmwxvl-9TWBi7fGfjSrjP3m5-latB0MRJvkjPvxyQ");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">Sam_WordNerd <span class="text-xs font-normal opacity-60">· 1d ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">New puzzle pack is awesome! 🔥</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Dark Mode Feedback</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 5" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAEz0ky7fRoJRxg0CxK8FGVze5uISgRd2JrlP4sIVdfTvhueDtvr6dbUPAV2k8m9D8RsFZ6dr4-e-xT0VZ87SczgD0CDklFe4nWbXgB7_nsEj09ZnREI9MVJwJ5mkzjrFxDNtZBog9eRgH_DAAPh6oMc0EUjgUaKGHCODkti9FmWRy6y57jVvmGcMC8N1TmB3XI-NNYeVHFtd_0iQEtQ02SLmETTXtNfA0YGk7UOXoM56VMYqEp5ek-Nx0t6bZ46u5V2RONYgESTg");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">PuzzleMaster <span class="text-xs font-normal opacity-60">· 2d ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">Is there an API available for developers?</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<div class="flex flex-1 flex-col items-center px-6 py-12">
+<div class="w-full max-w-4xl h-full">
+<div class="flex flex-col gap-4 w-full mt-4 animate-fill-in">
+<div class="flex items-center gap-2 pl-1">
+<span class="material-symbols-outlined text-primary text-[22px]">manage_search</span>
+<h1 class="text-lg font-bold text-[#1c180d] dark:text-background-light tracking-tight">
+            Enter a word or pattern
+        </h1>
+</div>
+<div class="flex flex-col md:flex-row gap-4">
+<div class="relative md:w-48 shrink-0">
+<select class="w-full h-14 pl-4 pr-10 appearance-none bg-white dark:bg-[#2C281C] border-2 border-primary/30 hover:border-primary/60 rounded-xl text-lg font-medium text-[#1c180d] dark:text-background-light focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors cursor-pointer shadow-sm">
+<option>English</option>
+<option>Slowenian</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-primary text-3xl">arrow_drop_down</span>
+</div>
+<div class="relative flex-1">
+<input class="w-full h-14 pl-5 pr-12 bg-white dark:bg-[#2C281C] border-2 border-primary/30 hover:border-primary/60 rounded-xl text-lg text-[#1c180d] dark:text-background-light placeholder-[#1c180d]/40 dark:placeholder-background-light/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm" placeholder="e.g. w?rd" type="text"/>
+<span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-primary/40 pointer-events-none">edit</span>
+</div>
+<button class="h-14 px-8 bg-primary hover:bg-[#eec544] text-[#1c180d] text-lg font-bold rounded-xl shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 hover:-translate-y-0.5 active:translate-y-0 active:shadow-md transition-all flex items-center justify-center gap-2">
+<span class="material-symbols-outlined">search</span>
+<span>Search</span>
+</button>
+</div>
+<div class="flex flex-col w-full p-4 mt-4 bg-white/60 dark:bg-[#2C281C]/20 border border-primary/20 rounded-2xl shadow-sm backdrop-blur-sm">
+<div class="flex items-center gap-2 mb-3">
+<span class="material-symbols-outlined text-primary text-[22px]">tune</span>
+<h3 class="text-lg font-bold text-[#1c180d] dark:text-background-light">Advanced Filters</h3>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-2">
+<div class="md:col-span-4 flex flex-col gap-1">
+<label class="text-sm font-bold text-[#1c180d]/70 dark:text-background-light/70 ml-1">Word Length</label>
+<input class="w-full h-12 px-4 bg-white dark:bg-[#2C281C] border border-primary/30 hover:border-primary/60 rounded-xl text-base font-medium text-[#1c180d] dark:text-background-light focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm placeholder-[#1c180d]/30 dark:placeholder-background-light/20" min="1" placeholder="0" type="number"/>
+</div>
+<div class="md:col-span-8 flex flex-col gap-1">
+<label class="text-sm font-bold text-[#1c180d]/70 dark:text-background-light/70 ml-1">Frequency Range</label>
+<div class="flex items-center gap-3">
+<div class="relative w-full">
+<input class="w-full h-12 px-4 bg-white dark:bg-[#2C281C] border border-primary/30 hover:border-primary/60 rounded-xl text-base font-medium text-[#1c180d] dark:text-background-light focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm placeholder-[#1c180d]/30 dark:placeholder-background-light/20" placeholder="Min" type="number"/>
+</div>
+<div class="relative w-full">
+<input class="w-full h-12 px-4 bg-white dark:bg-[#2C281C] border border-primary/30 hover:border-primary/60 rounded-xl text-base font-medium text-[#1c180d] dark:text-background-light focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm placeholder-[#1c180d]/30 dark:placeholder-background-light/20" placeholder="Max" type="number"/>
+</div>
+</div>
+</div>
+<div class="md:col-span-12 flex flex-col gap-1">
+<label class="text-sm font-bold text-[#1c180d]/70 dark:text-background-light/70 ml-1">Excluded words or patterns</label>
+<div class="relative">
+<input class="w-full h-12 pl-4 pr-10 bg-white dark:bg-[#2C281C] border border-primary/30 hover:border-primary/60 rounded-xl text-base font-medium text-[#1c180d] dark:text-background-light focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm placeholder-[#1c180d]/30 dark:placeholder-background-light/20" placeholder="e.g. x,y,z" type="text"/>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-primary/40 pointer-events-none text-[20px]">block</span>
+</div>
+</div>
+</div>
+</div>
+<div class="flex flex-col w-full mt-4 bg-white dark:bg-[#2C281C] border border-primary/20 rounded-2xl shadow-sm overflow-hidden">
+<div class="w-full overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-primary border-b border-primary/20">
+<th class="p-4 pl-6 text-sm font-bold text-[#1c180d] uppercase tracking-wider w-1/4">Word</th>
+<th class="p-4 text-sm font-bold text-[#1c180d] uppercase tracking-wider w-24">Freq</th>
+<th class="p-4 pr-6 text-sm font-bold text-[#1c180d] uppercase tracking-wider">Meaning</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-primary/10 dark:divide-primary/10">
+<tr class="hover:bg-primary/5 transition-colors">
+<td class="p-4 pl-6 align-top">
+<span class="text-lg font-bold text-[#1c180d] dark:text-background-light">Serendipity</span>
+</td>
+<td class="p-4 align-top">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-primary/20 text-[#1c180d] dark:text-background-light">
+                    High
+                  </span>
+</td>
+<td class="p-4 pr-6 align-top text-[15px] leading-relaxed text-[#1c180d]/80 dark:text-background-light/80">
+<div class="flex flex-col divide-y divide-primary/60 dark:divide-primary/40">
+<span class="pb-2">The occurrence and development of events by chance in a happy or beneficial way.</span>
+<span class="pt-2">Good fortune; luck.</span>
+</div>
+</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors">
+<td class="p-4 pl-6 align-top">
+<span class="text-lg font-bold text-[#1c180d] dark:text-background-light">Ephemeral</span>
+</td>
+<td class="p-4 align-top">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-primary/20 text-[#1c180d] dark:text-background-light">
+                    Med
+                  </span>
+</td>
+<td class="p-4 pr-6 align-top text-[15px] leading-relaxed text-[#1c180d]/80 dark:text-background-light/80">
+<div class="flex flex-col divide-y divide-primary/60 dark:divide-primary/40">
+<span class="pb-2">Lasting for a very short time.</span>
+<span class="pt-2">(of a plant) having a very short life cycle.</span>
+</div>
+</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors">
+<td class="p-4 pl-6 align-top">
+<span class="text-lg font-bold text-[#1c180d] dark:text-background-light">Mellifluous</span>
+</td>
+<td class="p-4 align-top">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-primary/20 text-[#1c180d] dark:text-background-light">
+                    Low
+                  </span>
+</td>
+<td class="p-4 pr-6 align-top text-[15px] leading-relaxed text-[#1c180d]/80 dark:text-background-light/80">
+<div class="flex flex-col divide-y divide-primary/60 dark:divide-primary/40">
+<span class="pb-2">(of a voice or words) sweet or musical; pleasant to hear.</span>
+<span class="pt-2">Flowing with honey.</span>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+<aside class="hidden xl:block w-72 sticky top-[68px] h-[calc(100vh-68px)] p-6 shrink-0">
+<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4 p-6 rounded-lg border border-primary/20 dark:border-primary/10 bg-background-light dark:bg-background-dark shadow-sm">
+<div class="flex flex-col gap-2">
+<p class="text-[16px] font-medium leading-normal text-[#1c180d]/80 dark:text-background-light/80 text-center">Words in dictionary</p>
+<p class="text-2xl font-bold leading-tight text-primary text-center">171,476</p>
+</div>
+<div class="flex flex-col gap-2">
+<p class="text-[16px] font-medium leading-normal text-[#1c180d]/80 dark:text-background-light/80 text-center">
+                                Words added by users<br/>(last 30 days)
+                            </p>
+<p class="text-2xl font-bold leading-tight text-primary text-center">2,312</p>
+</div>
+<div class="flex flex-col gap-2">
+<p class="text-[16px] font-medium leading-normal text-[#1c180d]/80 dark:text-background-light/80 text-center">
+                                Number of searches<br/>(last 30 days)
+                            </p>
+<p class="text-2xl font-bold leading-tight text-primary text-center">54,321</p>
+</div>
+</div>
+<div class="flex flex-col p-6 rounded-lg border border-primary/20 dark:border-primary/10 bg-background-light dark:bg-background-dark shadow-sm">
+<div class="flex flex-col items-center gap-4 text-center">
+<div class="w-full aspect-video bg-primary/10 dark:bg-primary/20 rounded-lg flex items-center justify-center">
+<span class="material-symbols-outlined text-5xl text-primary/50 dark:text-primary/60">ad_units</span>
+</div>
+<div class="flex flex-col items-center gap-2">
+<p class="text-lg font-bold leading-tight tracking-[-0.015em] text-[#1c180d] dark:text-background-light">Ad Placeholder</p>
+<p class="text-sm font-normal leading-normal text-[#1c180d]/70 dark:text-background-light/70">This space is reserved for advertisements.</p>
+</div>
+</div>
+</div>
+</div>
+</aside>
+</main>
+<footer class="w-full px-10 py-6 border-t border-primary/20 dark:border-primary/10 bg-background-light dark:bg-background-dark">
+<div class="max-w-7xl mx-auto flex justify-between items-center text-sm text-[#1c180d]/70 dark:text-background-light/70">
+<div class="flex gap-4">
+<a class="hover:text-primary dark:hover:text-primary" href="#">Privacy Policy</a>
+<a class="hover:text-primary dark:hover:text-primary" href="#">Terms of Service</a>
+</div>
+<p>Created by A UI Designer</p>
+<a class="hover:text-primary dark:hover:text-primary" href="mailto:contact@wordsearchapp.com">contact@wordsearchapp.com</a>
+</div>
+</footer>
+</div>
+</body></html>

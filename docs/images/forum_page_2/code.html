@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Word Search App - Forum Topic Details</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style type="text/tailwindcss">
+        .material-symbols-outlined {
+            font-variation-settings:
+            'FILL' 0,
+            'wght' 400,
+            'GRAD' 0,
+            'opsz' 24
+        }
+        .material-symbols-outlined.filled {
+            font-variation-settings:
+            'FILL' 1,
+            'wght' 400,
+            'GRAD' 0,
+            'opsz' 24
+        }
+        @keyframes fill-in {
+            0% { opacity: 0; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .animate-fill-in {
+            animation: fill-in 0.5s ease-out forwards;
+        }
+    </style>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "primary": "#f7d155",
+              "background-light": "#f8f8f5",
+              "background-dark": "#221e10",
+              "hero-bg": "#2C281C",
+            },
+            fontFamily: {
+              "display": ["Space Grotesk", "sans-serif"]
+            },
+            borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+            fontSize: {
+              '15px': '15px',
+              '17px': '17px',
+            },
+            boxShadow: {
+              'card-float': '0 20px 40px -10px rgba(0, 0, 0, 0.1)',
+            }
+          },
+        },
+      }
+    </script>
+</head>
+<body class="font-display bg-background-light dark:bg-background-dark text-[#221e10] dark:text-background-light">
+<div class="relative flex min-h-screen w-full flex-col">
+<header class="sticky top-0 z-50 flex items-center justify-between whitespace-nowrap border-b border-solid border-primary/20 dark:border-primary/10 bg-background-light/80 dark:bg-background-dark/80 px-10 py-3 backdrop-blur-sm">
+<div class="flex items-center gap-4 text-[#1c180d] dark:text-background-light">
+<div class="size-[35px] text-primary">
+<svg fill="currentColor" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+<path d="M4 4H17.3334V17.3334H30.6666V30.6666H44V44H4V4Z"></path>
+</svg>
+</div>
+<h2 class="text-[29px] font-bold leading-tight tracking-[-0.015em]">WordSearchApp</h2>
+</div>
+<nav class="hidden md:flex items-center gap-9">
+<a class="text-17px font-medium leading-normal text-[#1c180d] dark:text-background-light hover:text-primary dark:hover:text-primary transition-colors" href="#">Home</a>
+<a class="text-17px font-medium leading-normal text-[#1c180d] dark:text-background-light hover:text-primary dark:hover:text-primary transition-colors" href="#">Dashboard</a>
+<a class="text-17px font-bold leading-normal text-primary hover:text-primary/80 transition-colors" href="#">Forum</a>
+</nav>
+<div class="flex items-center gap-3">
+<button class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 text-[#1c180d] dark:text-background-light gap-2 text-base font-bold leading-normal tracking-[0.015em] min-w-0 px-3">
+<span class="material-symbols-outlined text-base">translate</span>
+<span>EN</span>
+</button>
+<button class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 text-[#1c180d] dark:text-background-light gap-2 text-base font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5">
+<span class="material-symbols-outlined text-base">dark_mode</span>
+</button>
+<div class="hidden md:flex items-center gap-3 pl-2 border-l border-primary/20 dark:border-primary/10 ml-1">
+<span class="text-17px font-bold text-[#1c180d] dark:text-background-light">Sam_WordNerd</span>
+</div>
+<button class="hidden md:flex min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 px-4 bg-transparent border border-primary/40 hover:bg-primary/10 text-[#1c180d] dark:text-background-light text-17px font-bold leading-normal tracking-[0.015em] transition-colors ml-2">
+<span class="truncate">Logout</span>
+</button>
+</div>
+</header>
+<main class="flex flex-1">
+<aside class="hidden xl:block w-72 sticky top-[68px] h-[calc(100vh-68px)] p-6 shrink-0">
+<div class="flex h-full flex-col justify-start bg-background-light dark:bg-background-dark p-4 rounded-lg border border-primary/20 dark:border-primary/10 shadow-sm overflow-y-auto">
+<div class="flex flex-col gap-4">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary text-2xl">forum</span>
+<h1 class="text-[#1c180d] dark:text-background-light text-[16px] font-medium leading-normal">Recent Forum Posts</h1>
+</div>
+<div class="flex flex-col gap-4">
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20 cursor-pointer hover:bg-primary/30 transition-colors">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">New Feature Discussion</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 1" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuACJRqt34wy1Nm0kwgfRz1kPjzte_nRfkjXVFw7zCIJZQ9IYq-t2jHFMtdWj2oMx9rK5XPH2n-4Mzz4QhX84y7S-IDm2C1wZjdhxKf03IhUVKgLex3LPyULFm4Hgb0L0fO_7dF4FnV39XCU3TLWtTVHO_J7XhGhT3YP_bEu4nyRi5b8-bc6lGhge8Qe0wjfqDrqdSYH-gQi5uoGFZvCNmm9EAe2kdh_QRAv_y5GNxj8zpfbRoqM6Tv8yI0YaU0PGfj9i_9z1Hu5-Q");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">AlexMorgan <span class="text-xs font-normal opacity-60">· 2h ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">Can anyone find a 7-letter word with 'q' but no 'u'?</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20 cursor-pointer hover:bg-primary/30 transition-colors">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Bug Report: Search Function</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 2" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDfCBcPfvs9iy6slWlFyCgS5L8pNjSIWfwvHObPWKL8qBRl3Kq-R4Tw2i1roKSNPblGelyNGVbEHhAJSMivj5fkDTLyxQDEcrOeQIuSxHPlC44JcuG3wtQbKQvsmX-3jhZyM2q9Gl27pvhTsPLdwSpbf41W2H0W8-Fnf27svkLgi37GnCmyoczWJl27UlcxmUW2kjRpRW-ypStqxTAlERJgtpq9b9l8q1CM4FYrqR1oyoxPxNerg16rL8tsdNDVzvIUB9sWOpSQ7A");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">JaneDoe <span class="text-xs font-normal opacity-60">· 5h ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">The Word of the Day was a tough one today!</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20 cursor-pointer hover:bg-primary/30 transition-colors">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Tips for Advanced Filters</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 3" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAu9vUnzFb89pns4C3OLHgeAv84djwFxoIkKV18D_yqcqTukAbW0OnGmiOPua87Q5nSuuNhDd2H3jEO7LzRrYXn4i_uRr5SIk7ehsbGeTLq1k5tOr7rHt5M6F0a6XRAJ_mngmLT4s5Wf9F-b_arDzjoRtBRkD8b3rTvEOq5VDDvJwzVibovfv5ILX8uhhhBbFW_quKdfijVV8UIT1CCPZMvHLeFOBzG26wsNnRFTh0QMm-zE7nkVo1DlkFtMTQawgBCafK8T-Ntxg");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">ChrisP <span class="text-xs font-normal opacity-60">· 1d ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">Feature request: search by definition?</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20 cursor-pointer hover:bg-primary/30 transition-colors">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Community Word Suggestions</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 4" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDQnTlX7jss53mBH7AFgGnKNk_M47WM8UGKV8HfFiYiS8AHK4vYOgMF4J3yN_fXt05bVELdi3L6JXlYSh7GLsPZ8QtWJSjX_iUCMWCmUORpVVE8ZpwvWmzvzAJQPEEpRn1IRhyzOsy2ynvXtOwRQnNd1rQzUt0Q0dSyq98U1T-wmJm5Vwm-Ac9JjQN_St76-SQAWc8zBpjnDZ7mat2ErG3L4d8fF4B2s4uQrhmwxvl-9TWBi7fGfjSrjP3m5-latB0MRJvkjPvxyQ");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">Sam_WordNerd <span class="text-xs font-normal opacity-60">· 1d ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">New puzzle pack is awesome! 🔥</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col p-3 rounded-lg bg-primary/10 dark:bg-primary/20 cursor-pointer hover:bg-primary/30 transition-colors">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light mb-1.5">Dark Mode Feedback</h3>
+<div class="flex items-start gap-3">
+<div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-8 shrink-0" data-alt="User avatar 5" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAEz0ky7fRoJRxg0CxK8FGVze5uISgRd2JrlP4sIVdfTvhueDtvr6dbUPAV2k8m9D8RsFZ6dr4-e-xT0VZ87SczgD0CDklFe4nWbXgB7_nsEj09ZnREI9MVJwJ5mkzjrFxDNtZBog9eRgH_DAAPh6oMc0EUjgUaKGHCODkti9FmWRy6y57jVvmGcMC8N1TmB3XI-NNYeVHFtd_0iQEtQ02SLmETTXtNfA0YGk7UOXoM56VMYqEp5ek-Nx0t6bZ46u5V2RONYgESTg");'></div>
+<div class="flex flex-col">
+<p class="text-[#1c180d] dark:text-background-light text-sm font-medium leading-normal">PuzzleMaster <span class="text-xs font-normal opacity-60">· 2d ago</span></p>
+<p class="text-xs text-[#1c180d]/80 dark:text-background-light/80">Is there an API available for developers?</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<div class="flex flex-1 flex-col px-4 py-4">
+<div class="flex items-center gap-2 text-sm text-[#1c180d]/60 dark:text-background-light/60 mb-2">
+<a class="flex items-center gap-1 hover:text-primary transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-lg">arrow_back</span>
+    Back to Forum
+</a>
+</div>
+<div class="flex flex-col gap-3 mb-4">
+<div class="flex flex-col gap-1">
+<div class="flex items-start justify-between">
+<h1 class="text-2xl sm:text-3xl font-bold text-[#1c180d] dark:text-background-light leading-tight">General Crossword Discussion</h1>
+<div class="hidden sm:flex items-center gap-2">
+<button class="flex items-center justify-center size-9 bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 rounded-lg text-[#1c180d] dark:text-background-light hover:text-primary transition-colors">
+<span class="material-symbols-outlined filled text-primary text-xl">star</span>
+</button>
+</div>
+</div>
+<div class="flex items-center gap-3 text-sm text-[#1c180d]/60 dark:text-background-light/60">
+<div class="flex items-center gap-1">
+<div class="bg-center bg-no-repeat bg-cover rounded-full size-5" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuACJRqt34wy1Nm0kwgfRz1kPjzte_nRfkjXVFw7zCIJZQ9IYq-t2jHFMtdWj2oMx9rK5XPH2n-4Mzz4QhX84y7S-IDm2C1wZjdhxKf03IhUVKgLex3LPyULFm4Hgb0L0fO_7dF4FnV39XCU3TLWtTVHO_J7XhGhT3YP_bEu4nyRi5b8-bc6lGhge8Qe0wjfqDrqdSYH-gQi5uoGFZvCNmm9EAe2kdh_QRAv_y5GNxj8zpfbRoqM6Tv8yI0YaU0PGfj9i_9z1Hu5-Q");'></div>
+<span class="font-medium text-[#1c180d] dark:text-background-light">AlexMorgan</span>
+</div>
+<span>·</span>
+<span>Oct 12, 2025</span>
+<span>·</span>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-base">chat_bubble_outline</span>
+<span>29 Replies</span>
+</div>
+</div>
+</div>
+<div class="p-4 bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 rounded-xl shadow-sm text-[#1c180d] dark:text-background-light leading-relaxed">
+<p>Hey everyone! I wanted to start a general thread where we can discuss anything related to crossword puzzles, from solving strategies to venting about tricky clues.</p>
+</div>
+</div>
+<div class="flex flex-col gap-2 mb-4">
+<h3 class="text-lg font-bold text-[#1c180d] dark:text-background-light">Add a Comment</h3>
+<div class="bg-background-light dark:bg-background-dark border border-primary/20 dark:border-primary/10 rounded-xl p-3 shadow-sm">
+<textarea class="w-full min-h-[100px] bg-transparent border-0 focus:ring-0 p-0 text-[#1c180d] dark:text-background-light placeholder-[#1c180d]/40 resize-none" placeholder="Type your comment here..."></textarea>
+<div class="flex items-center justify-between mt-2 pt-2 border-t border-primary/10">
+<div class="flex items-center gap-2">
+<button class="p-2 hover:bg-primary/10 rounded-lg text-[#1c180d]/60 dark:text-background-light/60 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-xl">format_bold</span>
+</button>
+<button class="p-2 hover:bg-primary/10 rounded-lg text-[#1c180d]/60 dark:text-background-light/60 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-xl">format_italic</span>
+</button>
+<button class="p-2 hover:bg-primary/10 rounded-lg text-[#1c180d]/60 dark:text-background-light/60 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-xl">link</span>
+</button>
+<button class="p-2 hover:bg-primary/10 rounded-lg text-[#1c180d]/60 dark:text-background-light/60 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-xl">image</span>
+</button>
+</div>
+<button class="px-5 py-2 bg-primary text-[#1c180d] font-bold rounded-lg shadow-sm hover:bg-primary/90 transition-colors text-sm">
+                Submit Comment
+            </button>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-4">
+<div class="flex items-center justify-between">
+<h3 class="text-lg font-bold text-[#1c180d] dark:text-background-light">Comments (29)</h3>
+<div class="flex items-center gap-2 text-sm text-[#1c180d]/60 dark:text-background-light/60">
+<span>Sort by:</span>
+<button class="font-bold text-primary flex items-center gap-1">
+                Newest
+                <span class="material-symbols-outlined text-base">expand_more</span>
+</button>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="bg-center bg-no-repeat bg-cover rounded-full size-10 shrink-0 border border-primary/20" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDfCBcPfvs9iy6slWlFyCgS5L8pNjSIWfwvHObPWKL8qBRl3Kq-R4Tw2i1roKSNPblGelyNGVbEHhAJSMivj5fkDTLyxQDEcrOeQIuSxHPlC44JcuG3wtQbKQvsmX-3jhZyM2q9Gl27pvhTsPLdwSpbf41W2H0W8-Fnf27svkLgi37GnCmyoczWJl27UlcxmUW2kjRpRW-ypStqxTAlERJgtpq9b9l8q1CM4FYrqR1oyoxPxNerg16rL8tsdNDVzvIUB9sWOpSQ7A");'></div>
+<div class="flex flex-col flex-1 gap-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-bold text-[#1c180d] dark:text-background-light">JaneDoe</span>
+<span class="text-xs text-[#1c180d]/50 dark:text-background-light/50">· 2 hours ago</span>
+</div>
+<button class="text-[#1c180d]/40 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">more_horiz</span>
+</button>
+</div>
+<div class="p-3 bg-background-light dark:bg-background-dark border border-primary/10 rounded-xl rounded-tl-none shadow-sm text-[#1c180d] dark:text-background-light">
+<p>For Saturdays, I usually start by scanning all the clues for anything that is a definitive fill-in-the-blank or a proper noun I recognize. If I can get a foothold in one corner, it usually helps open up the rest of the puzzle. Don't be afraid to use the "check puzzle" feature if you're really stuck!</p>
+</div>
+<div class="flex items-center gap-4 text-sm font-medium text-[#1c180d]/50 dark:text-background-light/50 ml-1">
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">thumb_up</span>
+<span>12</span>
+</button>
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">reply</span>
+<span>Reply</span>
+</button>
+</div>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="bg-center bg-no-repeat bg-cover rounded-full size-10 shrink-0 border border-primary/20" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAu9vUnzFb89pns4C3OLHgeAv84djwFxoIkKV18D_yqcqTukAbW0OnGmiOPua87Q5nSuuNhDd2H3jEO7LzRrYXn4i_uRr5SIk7ehsbGeTLq1k5tOr7rHt5M6F0a6XRAJ_mngmLT4s5Wf9F-b_arDzjoRtBRkD8b3rTvEOq5VDDvJwzVibovfv5ILX8uhhhBbFW_quKdfijVV8UIT1CCPZMvHLeFOBzG26wsNnRFTh0QMm-zE7nkVo1DlkFtMTQawgBCafK8T-Ntxg");'></div>
+<div class="flex flex-col flex-1 gap-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-bold text-[#1c180d] dark:text-background-light">ChrisP</span>
+<span class="text-xs text-[#1c180d]/50 dark:text-background-light/50">· 5 hours ago</span>
+</div>
+<button class="text-[#1c180d]/40 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">more_horiz</span>
+</button>
+</div>
+<div class="p-3 bg-background-light dark:bg-background-dark border border-primary/10 rounded-xl rounded-tl-none shadow-sm text-[#1c180d] dark:text-background-light">
+<p>I find that taking a break and coming back to it later really helps. Sometimes your brain just needs to reset and look at the clues with fresh eyes.</p>
+</div>
+<div class="flex items-center gap-4 text-sm font-medium text-[#1c180d]/50 dark:text-background-light/50 ml-1">
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">thumb_up</span>
+<span>8</span>
+</button>
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">reply</span>
+<span>Reply</span>
+</button>
+</div>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="bg-center bg-no-repeat bg-cover rounded-full size-10 shrink-0 border border-primary/20" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAEz0ky7fRoJRxg0CxK8FGVze5uISgRd2JrlP4sIVdfTvhueDtvr6dbUPAV2k8m9D8RsFZ6dr4-e-xT0VZ87SczgD0CDklFe4nWbXgB7_nsEj09ZnREI9MVJwJ5mkzjrFxDNtZBog9eRgH_DAAPh6oMc0EUjgUaKGHCODkti9FmWRy6y57jVvmGcMC8N1TmB3XI-NNYeVHFtd_0iQEtQ02SLmETTXtNfA0YGk7UOXoM56VMYqEp5ek-Nx0t6bZ46u5V2RONYgESTg");'></div>
+<div class="flex flex-col flex-1 gap-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-bold text-[#1c180d] dark:text-background-light">PuzzleMaster</span>
+<span class="text-xs text-[#1c180d]/50 dark:text-background-light/50">· 1 day ago</span>
+</div>
+<button class="text-[#1c180d]/40 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">more_horiz</span>
+</button>
+</div>
+<div class="p-3 bg-background-light dark:bg-background-dark border border-primary/10 rounded-xl rounded-tl-none shadow-sm text-[#1c180d] dark:text-background-light">
+<p>Great topic! One thing I've noticed is that recent puzzles use a lot more pop culture references. It pays to stay updated on current events and trending topics.</p>
+</div>
+<div class="flex items-center gap-4 text-sm font-medium text-[#1c180d]/50 dark:text-background-light/50 ml-1">
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">thumb_up</span>
+<span>15</span>
+</button>
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">reply</span>
+<span>Reply</span>
+</button>
+</div>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="bg-center bg-no-repeat bg-cover rounded-full size-10 shrink-0 border border-primary/20" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDQnTlX7jss53mBH7AFgGnKNk_M47WM8UGKV8HfFiYiS8AHK4vYOgMF4J3yN_fXt05bVELdi3L6JXlYSh7GLsPZ8QtWJSjX_iUCMWCmUORpVVE8ZpwvWmzvzAJQPEEpRn1IRhyzOsy2ynvXtOwRQnNd1rQzUt0Q0dSyq98U1T-wmJm5Vwm-Ac9JjQN_St76-SQAWc8zBpjnDZ7mat2ErG3L4d8fF4B2s4uQrhmwxvl-9TWBi7fGfjSrjP3m5-latB0MRJvkjPvxyQ");'></div>
+<div class="flex flex-col flex-1 gap-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-bold text-[#1c180d] dark:text-background-light">Sam_WordNerd</span>
+<span class="text-xs text-[#1c180d]/50 dark:text-background-light/50">· 1 day ago</span>
+</div>
+<button class="text-[#1c180d]/40 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">more_horiz</span>
+</button>
+</div>
+<div class="p-3 bg-background-light dark:bg-background-dark border border-primary/10 rounded-xl rounded-tl-none shadow-sm text-[#1c180d] dark:text-background-light">
+<p>I agree with @PuzzleMaster! The crossword packs have been getting trickier lately. I love the challenge though!</p>
+</div>
+<div class="flex items-center gap-4 text-sm font-medium text-[#1c180d]/50 dark:text-background-light/50 ml-1">
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">thumb_up</span>
+<span>6</span>
+</button>
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">reply</span>
+<span>Reply</span>
+</button>
+</div>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="bg-center bg-no-repeat bg-cover rounded-full size-10 shrink-0 border border-primary/20" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuAEz0ky7fRoJRxg0CxK8FGVze5uISgRd2JrlP4sIVdfTvhueDtvr6dbUPAV2k8m9D8RsFZ6dr4-e-xT0VZ87SczgD0CDklFe4nWbXgB7_nsEj09ZnREI9MVJwJ5mkzjrFxDNtZBog9eRgH_DAAPh6oMc0EUjgUaKGHCODkti9FmWRy6y57jVvmGcMC8N1TmB3XI-NNYeVHFtd_0iQEtQ02SLmETTXtNfA0YGk7UOXoM56VMYqEp5ek-Nx0t6bZ46u5V2RONYgESTg");'></div>
+<div class="flex flex-col flex-1 gap-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-bold text-[#1c180d] dark:text-background-light">LexiconLover</span>
+<span class="text-xs text-[#1c180d]/50 dark:text-background-light/50">· 2 days ago</span>
+</div>
+<button class="text-[#1c180d]/40 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">more_horiz</span>
+</button>
+</div>
+<div class="p-3 bg-background-light dark:bg-background-dark border border-primary/10 rounded-xl rounded-tl-none shadow-sm text-[#1c180d] dark:text-background-light">
+<p>Has anyone tried solving backwards? I sometimes read clues from the bottom up to prevent getting stuck on the easy ones at the top.</p>
+</div>
+<div class="flex items-center gap-4 text-sm font-medium text-[#1c180d]/50 dark:text-background-light/50 ml-1">
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">thumb_up</span>
+<span>9</span>
+</button>
+<button class="flex items-center gap-1 hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">reply</span>
+<span>Reply</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4 border-t border-primary/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+<div class="text-sm text-[#1c180d]/60 dark:text-background-light/60">
+        Showing <span class="font-bold text-[#1c180d] dark:text-background-light">1-5</span> of <span class="font-bold text-[#1c180d] dark:text-background-light">29</span> comments
+    </div>
+<div class="flex items-center gap-2">
+<button class="flex items-center justify-center size-9 rounded-lg border border-primary/20 bg-background-light dark:bg-background-dark text-[#1c180d]/40 dark:text-background-light/40 cursor-not-allowed">
+<span class="material-symbols-outlined text-lg">chevron_left</span>
+</button>
+<button class="flex items-center justify-center size-9 rounded-lg bg-primary text-[#1c180d] font-bold text-sm shadow-sm transition-colors">
+            1
+        </button>
+<button class="flex items-center justify-center size-9 rounded-lg border border-primary/20 bg-background-light dark:bg-background-dark text-[#1c180d] dark:text-background-light hover:border-primary hover:text-primary transition-colors text-sm font-medium">
+            2
+        </button>
+<button class="flex items-center justify-center size-9 rounded-lg border border-primary/20 bg-background-light dark:bg-background-dark text-[#1c180d] dark:text-background-light hover:border-primary hover:text-primary transition-colors text-sm font-medium">
+            3
+        </button>
+<div class="flex items-center justify-center size-9 text-[#1c180d]/40 dark:text-background-light/40">
+<span class="material-symbols-outlined text-lg">more_horiz</span>
+</div>
+<button class="flex items-center justify-center size-9 rounded-lg border border-primary/20 bg-background-light dark:bg-background-dark text-[#1c180d] dark:text-background-light hover:border-primary hover:text-primary transition-colors text-sm font-medium">
+            6
+        </button>
+<button class="flex items-center justify-center size-9 rounded-lg border border-primary/20 bg-background-light dark:bg-background-dark text-[#1c180d] dark:text-background-light hover:border-primary hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-lg">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+<aside class="hidden xl:block w-72 sticky top-[68px] h-[calc(100vh-68px)] p-6 shrink-0">
+<div class="flex h-full flex-col justify-start bg-background-light dark:bg-background-dark p-4 rounded-lg border border-primary/20 dark:border-primary/10 shadow-sm overflow-hidden">
+<div class="flex flex-col gap-4">
+<div class="flex items-center gap-3">
+<h1 class="text-[#1c180d] dark:text-background-light text-[16px] font-medium leading-normal">My Favorites</h1>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex flex-col p-2 rounded-lg bg-primary/5 dark:bg-primary/10 cursor-pointer hover:bg-primary/20 transition-colors border border-transparent hover:border-primary/20 group">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light">Weekly Challenge Discussion</h3>
+<p class="text-xs text-[#1c180d]/60 dark:text-background-light/60 mt-1">15 new replies today</p>
+</div>
+<div class="flex flex-col p-2 rounded-lg bg-primary/5 dark:bg-primary/10 cursor-pointer hover:bg-primary/20 transition-colors border border-transparent hover:border-primary/20 group">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light">Advanced Strategies &amp; Tips</h3>
+<p class="text-xs text-[#1c180d]/60 dark:text-background-light/60 mt-1">Last visited: Yesterday</p>
+</div>
+<div class="flex flex-col p-2 rounded-lg bg-primary/5 dark:bg-primary/10 cursor-pointer hover:bg-primary/20 transition-colors border border-transparent hover:border-primary/20 group">
+<h3 class="font-bold text-sm text-[#1c180d] dark:text-background-light">Community Announcements</h3>
+<p class="text-xs text-[#1c180d]/60 dark:text-background-light/60 mt-1">No new posts</p>
+</div>
+</div>
+</div>
+<div class="mt-4 w-full aspect-[4/3] rounded-lg bg-primary/10 dark:bg-primary/5 border border-primary/20 dark:border-primary/10 flex flex-col items-center justify-center text-center overflow-hidden relative group cursor-pointer hover:bg-primary/15 transition-colors">
+<div class="absolute inset-0 opacity-10" style="background-image: radial-gradient(circle at 2px 2px, currentColor 1px, transparent 0); background-size: 16px 16px; color: #f7d155;"></div>
+<span class="material-symbols-outlined text-primary text-4xl mb-2 opacity-50">ads_click</span>
+<span class="text-xs font-bold text-primary tracking-widest uppercase opacity-70">Advertisement</span>
+</div>
+</div>
+</aside>
+</main>
+<footer class="w-full px-10 py-6 border-t border-primary/20 dark:border-primary/10 bg-background-light dark:bg-background-dark">
+<div class="max-w-7xl mx-auto flex justify-between items-center text-sm text-[#1c180d]/70 dark:text-background-light/70">
+<div class="flex gap-4">
+<a class="hover:text-primary dark:hover:text-primary" href="#">Privacy Policy</a>
+<a class="hover:text-primary dark:hover:text-primary" href="#">Terms of Service</a>
+</div>
+<p>Created by A UI Designer</p>
+<a class="hover:text-primary dark:hover:text-primary" href="mailto:contact@wordsearchapp.com">contact@wordsearchapp.com</a>
+</div>
+</footer>
+</div>
+</body></html>

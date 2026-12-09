@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Word Search World - Log In</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;family=Noto+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#f7d155",
+                        "primary-hover": "#f5c52b",
+                        "background-light": "#f8f8f5",
+                        "background-dark": "#221e10",
+                        "surface-light": "#ffffff",
+                        "surface-dark": "#2d291e",
+                        "text-main": "#1c180d",
+                        "text-muted": "#9c8949",
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "sans-serif"],
+                        "body": ["Noto Sans", "sans-serif"],
+                    },
+                    borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+                },
+            },
+        }
+    </script>
+<style>::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #e5e7eb;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-text-main dark:text-white font-display min-h-screen flex flex-col overflow-x-hidden">
+<header class="w-full absolute top-0 z-20 flex items-center justify-between px-6 py-4 md:px-10">
+<div class="flex items-center gap-3 text-text-main dark:text-white">
+<div class="size-8 text-primary">
+<svg class="w-full h-full" fill="none" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+<path d="M36.7273 44C33.9891 44 31.6043 39.8386 30.3636 33.69C29.123 39.8386 26.7382 44 24 44C21.2618 44 18.877 39.8386 17.6364 33.69C16.3957 39.8386 14.0109 44 11.2727 44C7.25611 44 4 35.0457 4 24C4 12.9543 7.25611 4 11.2727 4C14.0109 4 16.3957 8.16144 17.6364 14.31C18.877 8.16144 21.2618 4 24 4C26.7382 4 29.123 8.16144 30.3636 14.31C31.6043 8.16144 33.9891 4 36.7273 4C40.7439 4 44 12.9543 44 24C44 35.0457 40.7439 44 36.7273 44Z" fill="currentColor"></path>
+</svg>
+</div>
+<h2 class="text-xl font-bold tracking-tight">Word Search World</h2>
+</div>
+<a class="text-sm font-medium hover:text-primary transition-colors dark:text-gray-300 dark:hover:text-primary" href="#">Need Help?</a>
+</header>
+<main class="flex min-h-screen w-full">
+<div class="hidden lg:flex lg:w-1/2 relative flex-col justify-end p-12 bg-background-dark overflow-hidden group">
+<div class="absolute inset-0 z-0 bg-cover bg-center opacity-40 mix-blend-overlay transition-transform duration-1000 group-hover:scale-105" data-alt="Abstract letter grid pattern with glowing characters representing a word search puzzle" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDUJVTVUuxGMqujOaTOExvutfjhH1p2JDV4-NfkI1m_uqkMFKcbFG4cVpuak2MKLT5X9DRflHBDT8bT2yl-XXYMcWhLct4-lZcP07q1AzehXmNA0IXQR-NVTQM6bnq8Xp-_4KlhCN2qiQmScqYSUW0S3oLOqMAxhksiVZ9hN5UazUcKVhcXxJcT9z5CsKUzkDcocSiiByALZvenKQ5O1L0rvByhmbkmpAJ42l_l6TZY3rxP5ApGT6C6YivLImLbITaTUAAr0JAZBw");'>
+</div>
+<div class="absolute inset-0 z-0 bg-gradient-to-t from-background-dark via-transparent to-transparent"></div>
+<div class="relative z-10 max-w-lg mb-10">
+<div class="inline-flex items-center justify-center size-12 rounded-xl bg-primary mb-6 shadow-lg shadow-primary/20">
+<span class="material-symbols-outlined text-background-dark text-2xl">extension</span>
+</div>
+<h1 class="text-4xl lg:text-5xl font-bold text-white mb-4 leading-tight">
+                    Expand your mind, <br/> one word at a time.
+                </h1>
+<p class="text-gray-300 text-lg leading-relaxed">
+                    Join over 10,000 players competing daily. Solve puzzles, challenge friends, and climb the global leaderboard.
+                </p>
+<div class="mt-8 flex gap-4">
+<div class="flex -space-x-3">
+<img alt="User avatar 1" class="inline-block size-10 rounded-full ring-2 ring-background-dark" data-alt="Portrait of a smiling young woman" src="https://lh3.googleusercontent.com/aida-public/AB6AXuALhRZHjoPAGRq2JO8RV8pTT3EV7Ott-dcHX9aWcn2q-aj0odsSgD7kn9TUzRSk3bRapkesXvoYwx1fXmsRKfoOLwgpab2OxDfztJjVOEH_32_x0sQrjmTmdzZHgy9Je4nxnNM1sINTLpOhvtBb0pNnAflWzgjWr9jdMMXpcUD78-J_QTW7MhVaVUlbgvQED_ldtm1RNuKx14nOvEmO8NAkiDIXUoopPwF6VV4J-gjl2r28wx8ZPjQ3t7iTjYChzBXIve63LXV3Mg"/>
+<img alt="User avatar 2" class="inline-block size-10 rounded-full ring-2 ring-background-dark" data-alt="Portrait of a young man" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCnx5FFQJj3ele-XxZ4t_wHD7G9wJRhkCb99yXtUqyg6jq-jMKESI1PvBwCg7CdSS_EEUn9fnc0mBoYi67bbcn9Qa7IdikWFSWDEEdLTkqRTCOqgf8zpyKasmRZtapdRwVhqcNPt45BSgtdjIRZa3Zx6cWDVzprt9z96wuU2JyoHqYh_yfK2gCWYL3afUZ9vYKLCHGuvk2chwZHPS8YPRqMuyY7nuTIJV4De-G4rKSF7VujZPXx888DSy-Wm9ZNqSkB6yFQSjQ42Q"/>
+<img alt="User avatar 3" class="inline-block size-10 rounded-full ring-2 ring-background-dark" data-alt="Portrait of a smiling man with glasses" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAmGempvnE22TPvx-1gD5wyV4f-xOQasGdErh38b79C8z0ZP54n0-4ZlhjvzmT13DQ3qsS_nEqdak5oGI7vnYDG62sbrWQn9tunBMfif3Bz4HHCX76MEC_6jva2qyR2XQ5eIHP8CuKgEE7L3DSo8OAiEFewVhcItvGI4Jj4PVpkZEwhjmm8LsPzuTB9mVk6gnvFIW8hhbluwJI2__YpEPxu4wDmta9WFTGx_teUW0IWe0QN2yKRNTuBEquafvMYjw9UG-x9Sje_pw"/>
+<div class="flex items-center justify-center size-10 rounded-full ring-2 ring-background-dark bg-surface-dark text-white text-xs font-bold">+2k</div>
+</div>
+<div class="flex flex-col justify-center">
+<div class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-sm">star</span>
+<span class="material-symbols-outlined text-sm">star</span>
+<span class="material-symbols-outlined text-sm">star</span>
+<span class="material-symbols-outlined text-sm">star</span>
+<span class="material-symbols-outlined text-sm">star</span>
+</div>
+<span class="text-xs text-gray-400 font-medium">Loved by puzzle fans</span>
+</div>
+</div>
+</div>
+</div>
+<div class="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 lg:p-20 bg-background-light dark:bg-background-dark w-full lg:w-1/2">
+<div class="w-full max-w-md pt-16 lg:pt-0">
+<div class="mb-8 text-center lg:hidden">
+<h1 class="text-3xl font-bold text-text-main dark:text-white">Welcome Back</h1>
+</div>
+<div class="bg-surface-light dark:bg-surface-dark rounded-2xl shadow-sm border border-[#e8e2ce] dark:border-white/10 overflow-hidden">
+<div class="flex border-b border-[#e8e2ce] dark:border-white/10">
+<button class="flex-1 py-4 text-center bg-[#fcfbf8] dark:bg-white/5 hover:bg-background-light dark:hover:bg-white/10 transition-colors cursor-pointer">
+<span class="text-text-muted dark:text-gray-400 font-bold text-sm tracking-wide">Sign Up</span>
+</button>
+<button class="flex-1 py-4 text-center bg-transparent hover:bg-background-light dark:hover:bg-white/5 transition-colors relative group cursor-pointer">
+<span class="text-text-main dark:text-white font-bold text-sm tracking-wide">Log In</span>
+<span class="absolute bottom-0 left-0 w-full h-[3px] bg-primary rounded-t-sm"></span>
+</button>
+</div>
+<div class="p-6 sm:p-8 space-y-6">
+<div class="text-center">
+<h2 class="text-2xl font-bold text-text-main dark:text-white mb-2">Welcome back</h2>
+<p class="text-text-muted dark:text-gray-400 text-sm">Continue your word search journey</p>
+</div>
+<button class="w-full flex items-center justify-center gap-3 bg-white dark:bg-white/10 border border-[#e8e2ce] dark:border-transparent rounded-lg h-12 hover:bg-gray-50 dark:hover:bg-white/20 transition-all group">
+<img alt="Google Logo" class="w-5 h-5" data-alt="Google G Logo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDlZDOyfzxRx3a_UNMOpvbNmA4vqHJJB921JP0F_JjeqTbjaLFgnRdbjN_OagESl1ZV_kHxi4urYu5zVdbP6MMztF7uSGkNI3i_23RkSEquWjsLUWyjZmAR_oLC9WdvWeAbL5giFGx2rk5hrsw_EZcI5-rAM4nIa4sJO4L9FzFCQx_bWLkB9B033vATQ2kXdafCD_8F43h1s_0akQstL9RxoCGVkWk3-kWS7AtetpTpPLc_FrPI8PSvv7Vu1E4PMi3zMn76bAPBhg"/>
+<span class="text-text-main dark:text-white font-bold text-sm">Continue with Google</span>
+</button>
+<div class="relative flex items-center py-2">
+<div class="flex-grow border-t border-[#e8e2ce] dark:border-white/10"></div>
+<span class="flex-shrink-0 mx-4 text-xs text-text-muted dark:text-gray-500 uppercase font-medium">Or log in with identifier</span>
+<div class="flex-grow border-t border-[#e8e2ce] dark:border-white/10"></div>
+</div>
+<form class="space-y-4" onsubmit="event.preventDefault();">
+<div class="space-y-1.5">
+<label class="block text-sm font-bold text-text-main dark:text-gray-200" for="identifier">Nickname or Email</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-gray-400 text-[20px]">person</span>
+</div>
+<input class="block w-full pl-10 pr-3 py-3 border border-[#e8e2ce] dark:border-gray-600 rounded-lg bg-background-light dark:bg-white/5 text-text-main dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all sm:text-sm" id="identifier" name="identifier" placeholder="WordMaster99 or you@example.com" type="text"/>
+</div>
+</div>
+<div class="space-y-1.5">
+<div class="flex items-center justify-between">
+<label class="block text-sm font-bold text-text-main dark:text-gray-200" for="password">Password</label>
+<a class="text-xs text-primary font-medium hover:underline" href="#">Forgot Password?</a>
+</div>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-gray-400 text-[20px]">lock</span>
+</div>
+<input class="block w-full pl-10 pr-10 py-3 border border-[#e8e2ce] dark:border-gray-600 rounded-lg bg-background-light dark:bg-white/5 text-text-main dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all sm:text-sm" id="password" name="password" placeholder="••••••••" type="password"/>
+<button class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[20px]">visibility_off</span>
+</button>
+</div>
+</div>
+<button class="w-full flex items-center justify-center bg-primary hover:bg-primary-hover text-text-main font-bold py-3.5 px-4 rounded-lg shadow-md shadow-primary/10 transition-all transform active:scale-[0.98] mt-2" type="submit">
+                                Log In
+                            </button>
+</form>
+</div>
+<div class="bg-[#fcfbf8] dark:bg-white/5 px-6 py-4 border-t border-[#e8e2ce] dark:border-white/10 text-center">
+<p class="text-sm text-gray-600 dark:text-gray-400">
+                            Don't have an account? 
+                            <a class="font-bold text-primary hover:text-primary-hover hover:underline ml-1" href="#">Sign Up</a>
+</p>
+</div>
+</div>
+<p class="text-center text-xs text-gray-400 mt-8">
+                    © 2024 Word Search World. All rights reserved.
+                </p>
+</div>
+</div>
+</main>
+
+</body></html>
