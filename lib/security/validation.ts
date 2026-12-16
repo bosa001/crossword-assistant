@@ -21,6 +21,9 @@ export const MAX_LANG_NAME_LENGTH = 64;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 export const MAX_AVATAR_DATA_URL_LENGTH = 7_500_000;
+export const MAX_FORUM_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_FORUM_IMAGE_DATA_URL_LENGTH = 800_000;
+export const MAX_FORUM_IMAGES_PER_POST = 4;
 
 const CONTROL_AND_BIDI_INLINE_REGEX =
   /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
@@ -33,6 +36,8 @@ const NICKNAME_REGEX = /^[\p{L}\p{N}_.-]{3,32}$/u;
 const LANGUAGE_CODE_REGEX = /^[a-z0-9-]{2,8}$/;
 const RASTER_DATA_URL_REGEX =
   /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+=*$/i;
+const FORUM_ATTACHMENT_STORAGE_PATH_REGEX =
+  /^[A-Za-z0-9_-]{3,64}\/[0-9a-fA-F-]{8,64}\.(png|jpg|jpeg|webp|gif)$/;
 
 const INJECTION_PATTERNS: Array<{ reason: string; regex: RegExp }> = [
   {
@@ -152,6 +157,58 @@ export function isSafeAvatarSource(rawUrl?: string | null): boolean {
   return isSafeHttpUrl(cleaned);
 }
 
+export function isValidForumAttachmentStoragePath(rawPath: string): boolean {
+  const cleaned = rawPath.trim();
+  if (!cleaned || cleaned.includes("..") || cleaned.includes("\\")) {
+    return false;
+  }
+  return FORUM_ATTACHMENT_STORAGE_PATH_REGEX.test(cleaned);
+}
+
+export function isSafeForumAttachmentUrl(rawUrl: string): boolean {
+  const cleaned = rawUrl.trim();
+  if (
+    !cleaned ||
+    cleaned.length > MAX_URL_LENGTH ||
+    /[\u0000-\u001F\u007F-\u009F\s\\]/.test(cleaned)
+  ) {
+    return false;
+  }
+  if (!cleaned.startsWith("/api/forum/attachments/view?")) {
+    return false;
+  }
+  try {
+    const parsed = new URL(cleaned, "http://localhost");
+    if (parsed.pathname !== "/api/forum/attachments/view") return false;
+    const keys = Array.from(parsed.searchParams.keys());
+    if (keys.length !== 1 || keys[0] !== "path") return false;
+    const storagePath = parsed.searchParams.get("path") ?? "";
+    return isValidForumAttachmentStoragePath(storagePath);
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeForumImageDataUrl(rawUrl: string): boolean {
+  const cleaned = rawUrl.trim();
+  if (!cleaned || cleaned.length > MAX_FORUM_IMAGE_DATA_URL_LENGTH) {
+    return false;
+  }
+  return RASTER_DATA_URL_REGEX.test(cleaned);
+}
+
+export function isSafeForumImageUrl(rawUrl: string): boolean {
+  const cleaned = rawUrl.trim();
+  if (!cleaned) return false;
+  if (cleaned.startsWith("/api/forum/attachments/view?")) {
+    return isSafeForumAttachmentUrl(cleaned);
+  }
+  if (cleaned.startsWith("data:")) {
+    return isSafeForumImageDataUrl(cleaned);
+  }
+  return isSafeHttpUrl(cleaned);
+}
+
 const ALLOWED_RASTER_MIMES = new Set([
   "image/png",
   "image/jpeg",
@@ -206,10 +263,50 @@ function hasValidRasterHeader(bytes: Uint8Array, mime: string): boolean {
   return false;
 }
 
+export function validateRasterImageBuffer(
+  bytes: Uint8Array,
+  rawMime: string,
+  source = "forum-image-upload"
+):
+  | { ok: true; mime: "image/png" | "image/jpeg" | "image/webp" | "image/gif" }
+  | { ok: false; reason: "invalid_type" | "too_large" } {
+  const lowered = rawMime.trim().toLowerCase();
+  const mime = lowered === "image/jpg" ? "image/jpeg" : lowered;
+  if (!ALLOWED_RASTER_MIMES.has(mime)) {
+    recordSecurityEvent({
+      type: "invalid_upload",
+      source,
+      detail: `Rejected MIME type: ${mime || "empty"}`,
+    });
+    return { ok: false, reason: "invalid_type" };
+  }
+  if (bytes.length <= 0 || bytes.length > MAX_FORUM_IMAGE_BYTES) {
+    recordSecurityEvent({
+      type: "invalid_upload",
+      source,
+      detail: `Rejected file size: ${bytes.length}`,
+    });
+    return { ok: false, reason: "too_large" };
+  }
+  if (!hasValidRasterHeader(bytes, mime)) {
+    recordSecurityEvent({
+      type: "invalid_upload",
+      source,
+      detail: `Magic header mismatch for ${mime}`,
+    });
+    return { ok: false, reason: "invalid_type" };
+  }
+  return {
+    ok: true,
+    mime: mime as "image/png" | "image/jpeg" | "image/webp" | "image/gif",
+  };
+}
+
 export async function validateRasterImageFile(
   file: File
 ): Promise<{ ok: true } | { ok: false; reason: "invalid_type" | "too_large" }> {
-  const mime = file.type.toLowerCase();
+  const lowered = file.type.toLowerCase();
+  const mime = lowered === "image/jpg" ? "image/jpeg" : lowered;
   if (!ALLOWED_RASTER_MIMES.has(mime)) {
     recordSecurityEvent({
       type: "invalid_upload",
@@ -409,14 +506,20 @@ export function validateLoginIdentifierInput(
 
 export function validateSearchQueryInput(
   rawQuery: string,
-  source = "search"
+  source = "search",
+  options: { allowEmpty?: boolean } = {}
 ): ValidationResult<
   string,
   "empty_query" | "query_too_long" | "too_many_wildcards" | "unsafe_input"
 > {
   const cleaned = sanitizeTextInput(rawQuery, { maxLength: MAX_SEARCH_QUERY_LENGTH + 20 });
-  if (!cleaned) {
-    return { ok: false, errorCode: "empty_query" };
+  const isDegenerateCombined =
+    cleaned.includes("&") &&
+    cleaned.split("&").every((part) => part.trim().length === 0);
+  if (!cleaned || isDegenerateCombined) {
+    return options.allowEmpty
+      ? { ok: true, value: "" }
+      : { ok: false, errorCode: "empty_query" };
   }
   const injection = detectInjectionAttempt(cleaned);
   if (injection) {
@@ -452,6 +555,15 @@ export interface ValidatedSearchFilters {
   minFreq?: number;
   maxFreq?: number;
   excludeTerms: string[];
+}
+
+export function hasActiveSearchFilters(filters: ValidatedSearchFilters): boolean {
+  return Boolean(
+    (filters.exactLength !== undefined && filters.exactLength > 0) ||
+      filters.minFreq !== undefined ||
+      filters.maxFreq !== undefined ||
+      filters.excludeTerms.length > 0
+  );
 }
 
 export function validateSearchFiltersInput(
@@ -553,6 +665,45 @@ export function validateDictionarySubmissionInput(
   return { ok: true, value: { word, meaning, languageCode } };
 }
 
+const FORUM_IMAGE_MARKDOWN_REGEX = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+
+export function countForumMarkdownImages(content: string): number {
+  return (content.match(FORUM_IMAGE_MARKDOWN_REGEX) ?? []).length;
+}
+
+function measureForumMarkdownTextLength(
+  content: string
+): { ok: true; length: number } | { ok: false; reason: "too_long" | "unsafe_input" } {
+  let imageCount = 0;
+  let invalidReason: "too_long" | "unsafe_input" | null = null;
+  const normalized = content.replace(
+    FORUM_IMAGE_MARKDOWN_REGEX,
+    (full, alt: string, url: string) => {
+      imageCount += 1;
+      const trimmedUrl = url.trim();
+      if (trimmedUrl.startsWith("data:")) {
+        if (!isSafeForumImageDataUrl(trimmedUrl)) {
+          invalidReason ??= RASTER_DATA_URL_REGEX.test(trimmedUrl)
+            ? "too_long"
+            : "unsafe_input";
+          return full;
+        }
+        return `![${alt}](inline-raster-image)`;
+      }
+      return full;
+    }
+  );
+
+  if (invalidReason) {
+    return { ok: false, reason: invalidReason };
+  }
+  if (imageCount > MAX_FORUM_IMAGES_PER_POST) {
+    return { ok: false, reason: "too_long" };
+  }
+
+  return { ok: true, length: normalized.length };
+}
+
 export function validateForumTopicInput(
   input: { title: string; description: string },
   source = "forum-topic"
@@ -576,9 +727,13 @@ export function validateForumTopicInput(
     });
     return { ok: false, errorCode: "unsafe_input" };
   }
+  const measuredDesc = measureForumMarkdownTextLength(description);
+  if (!measuredDesc.ok) {
+    return { ok: false, errorCode: measuredDesc.reason };
+  }
   if (
     title.length > MAX_FORUM_TITLE_LENGTH ||
-    description.length > MAX_FORUM_CONTENT_LENGTH
+    measuredDesc.length > MAX_FORUM_CONTENT_LENGTH
   ) {
     return { ok: false, errorCode: "too_long" };
   }
@@ -602,7 +757,11 @@ export function validateForumCommentInput(
     });
     return { ok: false, errorCode: "unsafe_input" };
   }
-  if (content.length > MAX_FORUM_CONTENT_LENGTH) {
+  const measured = measureForumMarkdownTextLength(content);
+  if (!measured.ok) {
+    return { ok: false, errorCode: measured.reason };
+  }
+  if (measured.length > MAX_FORUM_CONTENT_LENGTH) {
     return { ok: false, errorCode: "too_long" };
   }
   return { ok: true, value: content };
@@ -642,6 +801,7 @@ export function validateGroupInput(
 export function validateCategoryInput(
   input: {
     slug: string;
+    languageCode?: string;
     nameEn: string;
     nameSl: string;
     descriptionEn: string;
@@ -651,25 +811,27 @@ export function validateCategoryInput(
 ): ValidationResult<
   {
     slug: string;
+    languageCode: string;
     nameEn: string;
     nameSl: string;
     descriptionEn: string;
     descriptionSl: string;
   },
-  "required" | "too_long" | "unsafe_input"
+  "required" | "too_long" | "unsafe_input" | "invalid_language"
 > {
   const slug = sanitizeTextInput(input.slug, {
     maxLength: MAX_CATEGORY_SLUG_LENGTH + 16,
   });
+  const hasExplicitLang = input.languageCode !== undefined;
+  const languageCode = hasExplicitLang
+    ? sanitizeTextInput(input.languageCode ?? "").toLowerCase()
+    : "en";
   const nameEn = sanitizeTextInput(input.nameEn);
   const nameSl = sanitizeTextInput(input.nameSl);
   const descriptionEn = sanitizeTextInput(input.descriptionEn);
   const descriptionSl = sanitizeTextInput(input.descriptionSl);
 
-  if (!nameEn || !nameSl) {
-    return { ok: false, errorCode: "required" };
-  }
-  const fields = [slug, nameEn, nameSl, descriptionEn, descriptionSl];
+  const fields = [slug, languageCode, nameEn, nameSl, descriptionEn, descriptionSl];
   for (const field of fields) {
     const inj = detectInjectionAttempt(field);
     if (inj) {
@@ -680,6 +842,12 @@ export function validateCategoryInput(
       });
       return { ok: false, errorCode: "unsafe_input" };
     }
+  }
+  if (hasExplicitLang && !LANGUAGE_CODE_REGEX.test(languageCode)) {
+    return { ok: false, errorCode: "invalid_language" };
+  }
+  if (!nameEn || !nameSl) {
+    return { ok: false, errorCode: "required" };
   }
   if (
     slug.length > MAX_CATEGORY_SLUG_LENGTH ||
@@ -692,7 +860,7 @@ export function validateCategoryInput(
   }
   return {
     ok: true,
-    value: { slug, nameEn, nameSl, descriptionEn, descriptionSl },
+    value: { slug, languageCode, nameEn, nameSl, descriptionEn, descriptionSl },
   };
 }
 
@@ -703,6 +871,7 @@ export function validateLanguageInput(
     nativeName: string;
     freqMedThreshold: number;
     freqHighThreshold: number;
+    fuzzyThreshold?: number;
   },
   source = "dictionary-language"
 ): ValidationResult<
@@ -712,8 +881,13 @@ export function validateLanguageInput(
     nativeName: string;
     freqMedThreshold: number;
     freqHighThreshold: number;
+    fuzzyThreshold: number;
   },
-  "required" | "too_long" | "unsafe_input" | "invalid_thresholds"
+  | "required"
+  | "too_long"
+  | "unsafe_input"
+  | "invalid_thresholds"
+  | "invalid_fuzzy_threshold"
 > {
   const code = sanitizeTextInput(input.code).toLowerCase();
   const name = sanitizeTextInput(input.name);
@@ -746,12 +920,19 @@ export function validateLanguageInput(
   if (
     !Number.isFinite(med) ||
     !Number.isFinite(high) ||
-    med < 0 ||
+    med < 1 ||
     med > 1_000_000 ||
     high > 1_000_000 ||
     high <= med
   ) {
     return { ok: false, errorCode: "invalid_thresholds" };
+  }
+
+  const rawFuzzy =
+    input.fuzzyThreshold === undefined ? 25 : Number(input.fuzzyThreshold);
+  const fuzzy = Math.round(rawFuzzy);
+  if (!Number.isFinite(rawFuzzy) || fuzzy < 1 || fuzzy > 100) {
+    return { ok: false, errorCode: "invalid_fuzzy_threshold" };
   }
 
   return {
@@ -762,6 +943,7 @@ export function validateLanguageInput(
       nativeName,
       freqMedThreshold: med,
       freqHighThreshold: high,
+      fuzzyThreshold: fuzzy,
     },
   };
 }

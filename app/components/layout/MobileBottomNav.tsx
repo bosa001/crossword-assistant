@@ -6,6 +6,10 @@ import { usePathname } from "next/navigation";
 import { Bell, LayoutDashboard, MessageSquare, Search } from "lucide-react";
 import { useAuth } from "@/app/components/providers/AuthProvider";
 import { useI18n } from "@/app/components/providers/LanguageProvider";
+import {
+  shouldTriggerDashboardRouteReload,
+  triggerDashboardRouteReload,
+} from "@/lib/dashboard/navigation";
 import { getUnreadNotificationsCountForUser } from "@/lib/forum/store";
 import { useForumStore } from "@/lib/forum/useForumStore";
 
@@ -84,6 +88,11 @@ export function MobileBottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
+              onClick={() => {
+                if (shouldTriggerDashboardRouteReload(pathname, tab.href)) {
+                  triggerDashboardRouteReload(tab.href);
+                }
+              }}
               aria-label={tab.ariaLabel}
               aria-current={tab.active ? "page" : undefined}
               className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 text-[11px] transition-colors ${

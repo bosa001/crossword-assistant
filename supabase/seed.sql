@@ -203,14 +203,17 @@ ON CONFLICT (group_id, user_id) DO NOTHING;
 -- -----------------------------------------------------------------------------
 -- 6. Forum Categories, Topics, Private Invitations & Posts
 -- -----------------------------------------------------------------------------
-INSERT INTO public.forum_categories (id, slug, name_en, name_sl, description_en, description_sl, sort_order)
+INSERT INTO public.forum_categories (id, slug, language_code, name_en, name_sl, description_en, description_sl, sort_order)
 VALUES
-  (1, 'crossword',          'Crossword',          'Križanke',           'General crossword strategies, grids, and daily challenges.', 'Splošne strategije reševanja križank in dnevni izzivi.', 1),
-  (2, 'puzzles-help',       'Puzzles Help',       'Pomoč pri ugankah',  'Stuck on a clue? Ask the community for hints and patterns.', 'Se ti je zataknilo pri namigu? Vprašaj skupnost za pomoč.', 2),
-  (3, 'feedback',           'Feedback',           'Predlogi in mnenja', 'Feature requests, bug reports, and dictionary suggestions.', 'Predlogi za izboljšave, prijave napak in predlogi za slovar.', 3),
-  (4, 'lounge',             'Lounge',             'Sproščeni kotiček',  'Off-topic chats about books, wordplay, and hobbies.', 'Sproščeni pogovori o knjigah, besednih igrah in hobijih.', 4),
-  (5, 'general-discussion', 'General Discussion', 'Splošna razprava',   'Announcements and community conversations.', 'Obvestila in splošne razprave skupnosti.', 5)
-ON CONFLICT (id) DO NOTHING;
+  (1, 'crossword',          'en', 'Crossword',          'Križanke',           'General crossword strategies, grids, and daily challenges.', 'Splošne strategije reševanja križank in dnevni izzivi.', 1),
+  (2, 'puzzles-help',       'en', 'Puzzles Help',       'Pomoč pri ugankah',  'Stuck on a clue? Ask the community for hints and patterns.', 'Se ti je zataknilo pri namigu? Vprašaj skupnost za pomoč.', 2),
+  (3, 'feedback',           'en', 'Feedback',           'Predlogi in mnenja', 'Feature requests, bug reports, and dictionary suggestions.', 'Predlogi za izboljšave, prijave napak in predlogi za slovar.', 3),
+  (4, 'lounge',             'en', 'Lounge',             'Sproščeni kotiček',  'Off-topic chats about books, wordplay, and hobbies.', 'Sproščeni pogovori o knjigah, besednih igrah in hobijih.', 4),
+  (5, 'general-discussion', 'en', 'General Discussion', 'Splošna razprava',   'Announcements and community conversations.', 'Obvestila in splošne razprave skupnosti.', 5),
+  (6, 'crossword',          'sl', 'Crossword (SL)',     'Križanke (SL)',      'Slovenian crossword strategies, grids, and daily challenges.', 'Slovenske strategije reševanja križank in dnevni izzivi.', 6),
+  (7, 'puzzles-help',       'sl', 'Puzzles Help (SL)',  'Pomoč pri ugankah (SL)', 'Ask for hints on Slovenian clues and crossword patterns.', 'Vprašaj skupnost za namige pri slovenskih ugankah.', 7)
+ON CONFLICT (id) DO UPDATE
+  SET language_code = EXCLUDED.language_code;
 
 INSERT INTO public.forum_topics (
   id, category_id, title, description, created_by, created_by_id, visibility, is_pinned, is_locked, created_at

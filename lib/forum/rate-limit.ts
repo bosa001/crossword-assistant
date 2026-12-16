@@ -104,8 +104,12 @@ export function detectForumSpam(input: {
     return { ok: false, reason: "too_many_mentions" };
   }
 
-  // 3. Repeated character flood (e.g., "aaaaaaaaaaaa")
-  if (/(.)\1{11,}/u.test(input.content)) {
+  // 3. Repeated character flood (e.g., "aaaaaaaaaaaa") — exclude embedded image payloads
+  const proseWithoutImages = input.content.replace(
+    /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+    "[$1]"
+  );
+  if (/(.)\1{11,}/u.test(proseWithoutImages)) {
     return { ok: false, reason: "repetitive_characters" };
   }
 

@@ -2,6 +2,8 @@
 
 This directory contains the complete phased SQL migration scripts and sample seed data for Crossword Assistant.
 
+> **Integration Audit & Continuation Handoff**: See [`INTEGRATION_STATUS.md`](./INTEGRATION_STATUS.md) for a table-by-table and feature-by-feature breakdown of what is already wired to Supabase vs. what still uses `localStorage`/mock stores.
+
 ## Migration Order
 
 Apply the scripts sequentially in **Supabase SQL Editor** or via the **Supabase CLI** (`supabase db reset` / `supabase migration up`):
@@ -23,7 +25,17 @@ Apply the scripts sequentially in **Supabase SQL Editor** or via the **Supabase 
    - `forum_attachments`, `subscription_events`, `forum_background_jobs`, `security_events`
    - `refresh_word_rolling_hits()` and `get_guest_demo_remaining(text)` functions
    - Guarded Supabase Storage bucket provisioning (`avatars` and `forum-attachments`) and `storage.objects` RLS policies
-5. `seed.sql`
+5. `migrations/0005_submissions_owner_delete_rls.sql`
+   - Owner pending edit & delete RLS policies on `dictionary_submissions`
+6. `migrations/0006_phase5_dictionary_pulse.sql`
+   - `dictionary_pulse_totals` and `dictionary_pulse_daily` rollup tables, sync triggers, `get_dictionary_pulse()`, and `record_dictionary_search()` RPCs
+7. `migrations/0007_fix_profiles_admin_rls.sql`
+   - Recursion-safe `profiles` admin RLS and `admin_update_user_profile()` `SECURITY DEFINER` RPC
+8. `migrations/0008_forum_categories_registry_language.sql`
+   - Language-scoped `forum_categories.language_code` FK, `(language_code, slug)` unique constraint, and superadmin-only mutation RLS
+9. `migrations/0009_languages_fuzzy_threshold.sql`
+   - Adds `languages.fuzzy_threshold` (`1..100`, default `25`) for per-language fuzzy match threshold filtering
+10. `seed.sql`
    - Populates initial users, languages, 26 base words (+ auto-applied approved submissions), groups, forum topics, posts, reactions, bookmarks, flags, and sequence resets.
 
 ## Post-Migration Verification Queries
@@ -31,7 +43,7 @@ Apply the scripts sequentially in **Supabase SQL Editor** or via the **Supabase 
 Run these read-only checks after applying all migrations and `seed.sql`:
 
 ```sql
--- 1. Verify all 30 application tables exist in `public`
+-- 1. Verify all 32 application tables exist in `public`
 SELECT tablename
 FROM pg_tables
 WHERE schemaname = 'public'

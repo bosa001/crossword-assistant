@@ -1,11 +1,12 @@
 import { recordSecurityEvent } from "@/lib/security/monitoring";
 import {
+  isSafeForumImageUrl,
   isSafeHttpUrl,
   sanitizePlainOutput,
   stripControlAndBidi,
 } from "@/lib/security/validation";
 
-export { isSafeHttpUrl };
+export { isSafeForumImageUrl, isSafeHttpUrl };
 
 export type FormattedToken =
   | { type: "text"; text: string }
@@ -75,7 +76,7 @@ export function tokenizeSafeComment(input: string): FormattedToken[] {
     }
 
     if (match[2] !== undefined && match[3] !== undefined) {
-      if (isSafeHttpUrl(match[3])) {
+      if (isSafeForumImageUrl(match[3])) {
         tokens.push({
           type: "image",
           alt: sanitizePlainOutput(match[2], 240),

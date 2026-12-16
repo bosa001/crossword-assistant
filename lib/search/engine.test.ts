@@ -28,6 +28,11 @@ describe("wildcardToRegex", () => {
     expect(inferPatternLength("w?r*")).toBeNull();
     expect(inferPatternLength("word")).toBeNull();
     expect(inferPatternLength("w?rd clue")).toBeNull();
+    expect(inferPatternLength("ap?? & pisatelj")).toBe(4);
+    expect(inferPatternLength("pisatelj & ap??")).toBe(4);
+    expect(inferPatternLength("ap??&pisatelj")).toBe(4);
+    expect(inferPatternLength("ap?? & w?rd")).toBeNull();
+    expect(inferPatternLength("ap* & pisatelj")).toBeNull();
   });
 });
 
@@ -54,6 +59,29 @@ describe("searchMockWords", () => {
     });
     // "Weed" is also excluded because its meaning contains "wild"
     expect(results.map((r) => r.word)).toEqual(["Wind", "Ward", "Wand"]);
+  });
+
+  it("supports filter-only searches when query is empty and filters are set", () => {
+    const filteredOnly = searchMockWords(MOCK_WORDS, MOCK_LANGUAGES, {
+      query: "",
+      languageCode: "en",
+      exactLength: 4,
+      minFreq: 100,
+      excludeTerms: ["wood"],
+      includeFuzzy: true,
+    });
+    expect(filteredOnly.length).toBeGreaterThan(0);
+    expect(filteredOnly.every((r) => r.length === 4)).toBe(true);
+    expect(filteredOnly.every((r) => r.rollingHits30d >= 100)).toBe(true);
+    expect(filteredOnly.some((r) => r.word === "Wood")).toBe(false);
+    expect(filteredOnly.every((r) => r.matchReason === "word")).toBe(true);
+
+    expect(
+      searchMockWords(MOCK_WORDS, MOCK_LANGUAGES, {
+        query: "   ",
+        languageCode: "en",
+      })
+    ).toEqual([]);
   });
 
   it("searches in BOTH word and meaning when no wildcards are present and shows only matching meanings for meaning-only matches", () => {
@@ -139,6 +167,29 @@ describe("searchMockWords", () => {
     expect(results[0].matchReason).toBe("fuzzy");
   });
 
+  it("filters fuzzy matches using the language fuzzyThreshold percentage", () => {
+    const highThresholdLangs = MOCK_LANGUAGES.map((l) =>
+      l.code === "en" ? { ...l, fuzzyThreshold: 95 } : l
+    );
+    const strictResults = searchMockWords(MOCK_WORDS, highThresholdLangs, {
+      query: "serendpity",
+      languageCode: "en",
+      includeFuzzy: true,
+    });
+    expect(strictResults.filter((r) => r.matchReason === "fuzzy")).toEqual([]);
+
+    const mediumThresholdLangs = MOCK_LANGUAGES.map((l) =>
+      l.code === "en" ? { ...l, fuzzyThreshold: 40 } : l
+    );
+    const mediumResults = searchMockWords(MOCK_WORDS, mediumThresholdLangs, {
+      query: "serendpity",
+      languageCode: "en",
+      includeFuzzy: true,
+    });
+    expect(mediumResults[0]?.word).toBe("Serendipity");
+    expect(mediumResults[0]?.matchReason).toBe("fuzzy");
+  });
+
   it("computes 30-day frequency tier dynamically", () => {
     const en = MOCK_LANGUAGES[0];
     expect(computeFrequencyTier(210, en)).toBe("high");
@@ -153,19 +204,26 @@ describe("searchMockWords", () => {
     expect(extractSuggestibleWord(" * ? ")).toBe("");
     expect(extractSuggestibleWord("1234")).toBe("");
     expect(extractSuggestibleWord("krščen")).toBe("krščen");
+    expect(extractSuggestibleWord("ap?? & pisatelj")).toBe("");
+    expect(extractSuggestibleWord("word & meaning")).toBe("");
   });
 
-  it("highlights wildcard-filled letters for ? and * patterns", () => {
+  it("highlights matched query letters for ? and * patterns", () => {
     expect(getWordHighlightSegments("Word", "w?rd", "pattern")).toEqual([
-      { text: "W", kind: "normal" },
-      { text: "o", kind: "wildcard" },
-      { text: "rd", kind: "normal" },
+      { text: "W", kind: "matched" },
+      { text: "o", kind: "normal" },
+      { text: "rd", kind: "matched" },
     ]);
 
     expect(getWordHighlightSegments("Siren", "s*n", "pattern")).toEqual([
-      { text: "S", kind: "normal" },
-      { text: "ire", kind: "wildcard" },
-      { text: "n", kind: "normal" },
+      { text: "S", kind: "matched" },
+      { text: "ire", kind: "normal" },
+      { text: "n", kind: "matched" },
+    ]);
+
+    expect(getWordHighlightSegments("APIH", "ap*", "pattern")).toEqual([
+      { text: "AP", kind: "matched" },
+      { text: "IH", kind: "normal" },
     ]);
   });
 
@@ -200,6 +258,167 @@ describe("searchMockWords", () => {
     expect(splitTextHighlightSegments("Flowing with honey.", "honey")).toEqual([
       { text: "Flowing with ", kind: "normal" },
       { text: "honey", kind: "matched" },
+      { text: ".", kind: "normal" },
+    ]);
+  });
+
+  it("supports combined & AND queries across wildcards, words, meanings, and disables fuzzy matches", () => {
+    const entries = [
+      {
+        id: 1001,
+        word: "Apol",
+        length: 4,
+        languageCode: "sl",
+        status: "approved" as const,
+        rollingHits30d: 90,
+        meanings: [
+          {
+            id: 10011,
+            wordId: 1001,
+            meaning: "Slovenski pisatelj in pesnik.",
+            status: "approved" as const,
+          },
+          {
+            id: 10012,
+            wordId: 1001,
+            meaning: "Redka rastlina.",
+            status: "approved" as const,
+          },
+        ],
+      },
+      {
+        id: 1002,
+        word: "Apex",
+        length: 4,
+        languageCode: "sl",
+        status: "approved" as const,
+        rollingHits30d: 140,
+        meanings: [
+          {
+            id: 10021,
+            wordId: 1002,
+            meaning: "Najvišja točka ali vrh.",
+            status: "approved" as const,
+          },
+        ],
+      },
+      {
+        id: 1003,
+        word: "Pisatelj",
+        length: 8,
+        languageCode: "sl",
+        status: "approved" as const,
+        rollingHits30d: 200,
+        meanings: [
+          {
+            id: 10031,
+            wordId: 1003,
+            meaning: "Avtor leposlovnih del.",
+            status: "approved" as const,
+          },
+        ],
+      },
+      {
+        id: 1004,
+        word: "Apiarist",
+        length: 8,
+        languageCode: "sl",
+        status: "approved" as const,
+        rollingHits30d: 50,
+        meanings: [
+          {
+            id: 10041,
+            wordId: 1004,
+            meaning: "Pisatelj strokovnih knjig o čebelarstvu.",
+            status: "approved" as const,
+          },
+        ],
+      },
+    ];
+
+    const forward = searchMockWords(entries, MOCK_LANGUAGES, {
+      query: "ap?? & pisatelj",
+      languageCode: "sl",
+      includeFuzzy: true,
+    });
+    expect(forward.map((r) => r.word)).toEqual(["Apol"]);
+    expect(forward[0].matchReason).toBe("word_and_meaning");
+    expect(forward[0].meanings).toEqual(["Slovenski pisatelj in pesnik."]);
+
+    const reversed = searchMockWords(entries, MOCK_LANGUAGES, {
+      query: "pisatelj & ap??",
+      languageCode: "sl",
+      includeFuzzy: true,
+    });
+    expect(reversed.map((r) => r.word)).toEqual(["Apol"]);
+
+    const compact = searchMockWords(entries, MOCK_LANGUAGES, {
+      query: "ap??&pisatelj",
+      languageCode: "sl",
+      includeFuzzy: true,
+    });
+    expect(compact.map((r) => r.word)).toEqual(["Apol"]);
+
+    const multiTerm = searchMockWords(entries, MOCK_LANGUAGES, {
+      query: "ap* & pisatelj & čebelar",
+      languageCode: "sl",
+      includeFuzzy: true,
+    });
+    expect(multiTerm.map((r) => r.word)).toEqual(["Apiarist"]);
+
+    const plainAnd = searchMockWords(entries, MOCK_LANGUAGES, {
+      query: "pisatelj & pesnik",
+      languageCode: "sl",
+      includeFuzzy: true,
+    });
+    expect(plainAnd.map((r) => r.word)).toEqual(["Apol"]);
+
+    const noFuzzyCombined = searchMockWords(MOCK_WORDS, MOCK_LANGUAGES, {
+      query: "serendpity & chance",
+      languageCode: "en",
+      includeFuzzy: true,
+    });
+    expect(noFuzzyCombined).toEqual([]);
+
+    expect(
+      getWordHighlightSegments("Apol", "ap?? & pisatelj", "word_and_meaning")
+    ).toEqual([
+      { text: "Ap", kind: "matched" },
+      { text: "ol", kind: "normal" },
+    ]);
+
+    expect(
+      getWordHighlightSegments(
+        "APIH",
+        "ap* & pisatelj & novinar",
+        "word_and_meaning"
+      )
+    ).toEqual([
+      { text: "AP", kind: "matched" },
+      { text: "IH", kind: "normal" },
+    ]);
+
+    expect(
+      splitTextHighlightSegments(
+        "Slovenski pisatelj in pesnik.",
+        "ap?? & pisatelj"
+      )
+    ).toEqual([
+      { text: "Slovenski ", kind: "normal" },
+      { text: "pisatelj", kind: "matched" },
+      { text: " in pesnik.", kind: "normal" },
+    ]);
+
+    expect(
+      splitTextHighlightSegments(
+        "Slovenski pisatelj in pesnik.",
+        "pesnik & pisatelj"
+      )
+    ).toEqual([
+      { text: "Slovenski ", kind: "normal" },
+      { text: "pisatelj", kind: "matched" },
+      { text: " in ", kind: "normal" },
+      { text: "pesnik", kind: "matched" },
       { text: ".", kind: "normal" },
     ]);
   });

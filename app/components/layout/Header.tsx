@@ -9,6 +9,10 @@ import { useI18n } from "@/app/components/providers/LanguageProvider";
 import { useAuth } from "@/app/components/providers/AuthProvider";
 import { UserAvatar } from "@/app/components/common/UserAvatar";
 import { PWAInstallButton } from "@/app/components/pwa/PWAInstallPrompt";
+import {
+  shouldTriggerDashboardRouteReload,
+  triggerDashboardRouteReload,
+} from "@/lib/dashboard/navigation";
 import { getUnreadNotificationsCountForUser } from "@/lib/forum/store";
 import { useForumStore } from "@/lib/forum/useForumStore";
 
@@ -82,6 +86,16 @@ export function Header() {
               </Link>
               <Link
                 href="/dashboard/manage-dictionary"
+                onClick={() => {
+                  if (
+                    shouldTriggerDashboardRouteReload(
+                      pathname,
+                      "/dashboard/manage-dictionary"
+                    )
+                  ) {
+                    triggerDashboardRouteReload("/dashboard/manage-dictionary");
+                  }
+                }}
                 className={`whitespace-nowrap ${navLinkClass(pathname.startsWith("/dashboard"))}`}
               >
                 {t.nav.dashboard}
@@ -163,6 +177,16 @@ export function Header() {
             <div className="hidden md:flex items-center gap-2 pl-2 ml-1 border-l border-primary/20">
               <Link
                 href="/dashboard/settings"
+                onClick={() => {
+                  if (
+                    shouldTriggerDashboardRouteReload(
+                      pathname,
+                      "/dashboard/settings"
+                    )
+                  ) {
+                    triggerDashboardRouteReload("/dashboard/settings");
+                  }
+                }}
                 aria-label={user.nickname}
                 title={user.nickname}
                 className="inline-flex items-center gap-2 text-sm font-bold text-ink-light dark:text-ink-dark hover:text-amber-700 dark:hover:text-primary transition-colors whitespace-nowrap"
@@ -250,7 +274,17 @@ export function Header() {
             {user && (
               <Link
                 href="/dashboard/manage-dictionary"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  if (
+                    shouldTriggerDashboardRouteReload(
+                      pathname,
+                      "/dashboard/manage-dictionary"
+                    )
+                  ) {
+                    triggerDashboardRouteReload("/dashboard/manage-dictionary");
+                  }
+                }}
                 className={`flex min-h-12 items-center rounded-xl px-3.5 text-sm ${
                   pathname.startsWith("/dashboard")
                     ? "font-bold text-amber-700 dark:text-primary bg-primary/10"
@@ -278,7 +312,17 @@ export function Header() {
             <div className="flex items-center justify-between gap-3 pt-2 border-t border-primary/15">
               <Link
                 href="/dashboard/settings"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  if (
+                    shouldTriggerDashboardRouteReload(
+                      pathname,
+                      "/dashboard/settings"
+                    )
+                  ) {
+                    triggerDashboardRouteReload("/dashboard/settings");
+                  }
+                }}
                 className="inline-flex min-h-12 items-center gap-2 text-sm font-bold min-w-0"
               >
                 <UserAvatar

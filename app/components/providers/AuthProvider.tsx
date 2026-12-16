@@ -23,7 +23,6 @@ import {
   USERS_KEY,
   USERS_UPDATED_EVENT,
   ensureUserInManagedList,
-  findDeletedAccountMatch,
   loadManagedUsers,
   saveManagedUsers,
 } from "@/lib/dashboard/store";
@@ -84,7 +83,6 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const AUTH_UPDATED_EVENT = "ca-auth-updated";
-const SANDI_EDITOR_SEED_KEY = "ca-role-seed-sandi-editor-v1";
 
 // Keep server-signed Bearer token strictly in JS memory (never localStorage/sessionStorage)
 let inMemoryAccessToken: string | null = null;
@@ -151,46 +149,6 @@ function getServerAuthSnapshot(): UserProfile | null {
   return null;
 }
 
-function syncManagedUserFields(
-  candidate: UserProfile,
-  managedUsers: ManagedUserRecord[]
-): UserProfile {
-  const emailNeedle = candidate.email.trim().toLowerCase();
-  const nickNeedle = candidate.nickname.trim().toLowerCase();
-  const matched = managedUsers.find(
-    (u) =>
-      !u.deletedAt &&
-      (u.id === candidate.id ||
-        u.email.trim().toLowerCase() === emailNeedle ||
-        u.nickname.trim().toLowerCase() === nickNeedle)
-  );
-  if (!matched) return candidate;
-  return {
-    ...candidate,
-    id: matched.id,
-    nickname: matched.nickname,
-    planTier: matched.planTier,
-    dictionaryRole: matched.dictionaryRole,
-    forumRole: matched.forumRole,
-    isSuperadmin: matched.isSuperadmin,
-    avatarUrl:
-      !candidate.avatarUrl &&
-      matched.avatarUrl &&
-      isSafeAvatarSource(matched.avatarUrl)
-        ? matched.avatarUrl
-        : candidate.avatarUrl,
-  };
-}
-
-function isSandiAccount(identity: { email?: string; nickname?: string }): boolean {
-  const emailLower = identity.email?.trim().toLowerCase() ?? "";
-  const nickLower = identity.nickname?.trim().toLowerCase() ?? "";
-  return (
-    emailLower === "sandi.klemencic@gmail.com" ||
-    nickLower === "sandi.klemencic"
-  );
-}
-
 interface AuthApiResponse {
   ok?: boolean;
   authenticated?: boolean;
@@ -226,52 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      if (!window.localStorage.getItem(SANDI_EDITOR_SEED_KEY)) {
-        const storedUsers = loadManagedUsers();
-        let changedUsers = false;
-        const nextUsers = storedUsers.map((u) => {
-          if (
-            isSandiAccount(u) &&
-            (u.forumRole !== "editor" || u.dictionaryRole !== "editor")
-          ) {
-            changedUsers = true;
-            return {
-              ...u,
-              forumRole: "editor" as const,
-              dictionaryRole: "editor" as const,
-            };
-          }
-          return u;
-        });
-        if (changedUsers) {
-          saveManagedUsers(nextUsers);
-        }
-
-        if (
-          user &&
-          isSandiAccount(user) &&
-          (user.forumRole !== "editor" || user.dictionaryRole !== "editor")
-        ) {
-          const updatedSession: UserProfile = {
-            ...user,
-            forumRole: "editor",
-            dictionaryRole: "editor",
-          };
-          authSessionStore.persist(updatedSession);
-          window.dispatchEvent(new Event(AUTH_UPDATED_EVENT));
-        }
-
-        window.localStorage.setItem(SANDI_EDITOR_SEED_KEY, "1");
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [isHydrated, user]);
-
-  // Rehydrate in-memory Bearer token & password status from HttpOnly cookie on mount
+  // Rehydrate session & authoritative profile roles from /api/auth/session on mount
   useEffect(() => {
     if (!isHydrated) return;
     let active = true;
@@ -304,6 +217,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (
             !currentUser ||
             currentUser.id !== data.user.id ||
+            currentUser.nickname !== data.user.nickname ||
+            currentUser.defaultLanguageCode !== data.user.defaultLanguageCode ||
+            currentUser.avatarUrl !== data.user.avatarUrl ||
             currentUser.isSuperadmin !== data.user.isSuperadmin ||
             currentUser.dictionaryRole !== data.user.dictionaryRole ||
             currentUser.forumRole !== data.user.forumRole ||
@@ -330,18 +246,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [isHydrated]);
-
-  const persistSessionAndRegisterMember = (
-    candidate: UserProfile,
-    managedUsers: ManagedUserRecord[]
-  ) => {
-    const synced = syncManagedUserFields(candidate, managedUsers);
-    persist(synced);
-    const updatedList = ensureUserInManagedList(managedUsers, synced);
-    if (updatedList !== managedUsers) {
-      saveManagedUsers(updatedList);
-    }
-  };
 
   const applyAuthenticatedResponse = (
     data: AuthApiResponse
@@ -373,6 +277,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
+  const readAuthJsonResponse = async (
+    res: Response
+  ): Promise<AuthApiResponse> => {
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) {
+      return { ok: false, error: "auth_service_unavailable" };
+    }
+    return (await res.json()) as AuthApiResponse;
+  };
+
   const loginWithPassword = async ({
     identifier,
     password,
@@ -390,7 +304,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         credentials: "same-origin",
         body: JSON.stringify({ identifier, password }),
       });
-      const data = (await res.json()) as AuthApiResponse;
+      const data = await readAuthJsonResponse(res);
       return applyAuthenticatedResponse(data);
     } catch {
       return { ok: false, error: "network_error" };
@@ -414,7 +328,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         credentials: "same-origin",
         body: JSON.stringify({ identifier, newPassword }),
       });
-      const data = (await res.json()) as AuthApiResponse;
+      const data = await readAuthJsonResponse(res);
       return applyAuthenticatedResponse(data);
     } catch {
       return { ok: false, error: "network_error" };
@@ -430,7 +344,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
         credentials: "same-origin",
       });
-      const data = (await res.json()) as AuthApiResponse;
+      const data = await readAuthJsonResponse(res);
       return applyAuthenticatedResponse(data);
     } catch {
       return { ok: false, error: "network_error" };
@@ -456,7 +370,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         credentials: "same-origin",
         body: JSON.stringify({ nickname, email, password }),
       });
-      const data = (await res.json()) as AuthApiResponse;
+      const data = await readAuthJsonResponse(res);
       return applyAuthenticatedResponse(data);
     } catch {
       return { ok: false, error: "network_error" };
@@ -484,7 +398,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         credentials: "same-origin",
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      const data = (await res.json()) as AuthApiResponse;
+      const data = await readAuthJsonResponse(res);
       if (!data.ok) {
         return { ok: false, error: data.error ?? "unauthorized" };
       }

@@ -14,6 +14,10 @@ export const MAX_ROLLING_WINDOW_DAYS = 365;
 export const DEFAULT_ROLLING_WINDOW_DAYS =
   MOCK_DICTIONARY_STATS.rollingWindowDays || 30;
 
+export const MIN_FUZZY_THRESHOLD = 1;
+export const MAX_FUZZY_THRESHOLD = 100;
+export const DEFAULT_FUZZY_THRESHOLD = 25;
+
 export function getInitialDictionaryConfig(): DictionarySystemConfig {
   return {
     languages: MOCK_LANGUAGES.map((l) => ({ ...l })),
@@ -38,9 +42,39 @@ export function clampRollingWindowDays(days: number): number {
   );
 }
 
+export function clampFuzzyThreshold(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_FUZZY_THRESHOLD;
+  const rounded = Math.round(n);
+  return Math.min(MAX_FUZZY_THRESHOLD, Math.max(MIN_FUZZY_THRESHOLD, rounded));
+}
+
 export function getActiveLanguages(config: DictionarySystemConfig): Language[] {
   const active = config.languages.filter((l) => l.isActive);
   return active.length > 0 ? active : config.languages.slice(0, 1);
+}
+
+export function resolveLocaleSyncedDictionaryLanguage(params: {
+  activeLanguages: ReadonlyArray<Pick<Language, "code">>;
+  currentLanguageCode: string;
+  websiteLocale: string;
+}): string {
+  const { activeLanguages, currentLanguageCode, websiteLocale } = params;
+  const normalizedWebsite = websiteLocale.trim().toLowerCase();
+  const websiteMatch = activeLanguages.find(
+    (l) => l.code.toLowerCase() === normalizedWebsite
+  );
+  if (websiteMatch) {
+    return websiteMatch.code;
+  }
+  const normalizedCurrent = currentLanguageCode.trim().toLowerCase();
+  const currentMatch = activeLanguages.find(
+    (l) => l.code.toLowerCase() === normalizedCurrent
+  );
+  if (currentMatch) {
+    return currentMatch.code;
+  }
+  return activeLanguages[0]?.code ?? currentLanguageCode;
 }
 
 export function upsertLanguageInConfig(
@@ -53,6 +87,7 @@ export function upsertLanguageInConfig(
     isActive: boolean;
     freqMedThreshold: number;
     freqHighThreshold: number;
+    fuzzyThreshold?: number;
   }
 ): {
   config: DictionarySystemConfig;
@@ -63,6 +98,7 @@ export function upsertLanguageInConfig(
     | "too_long"
     | "unsafe_input"
     | "invalid_thresholds"
+    | "invalid_fuzzy_threshold"
     | "last_active";
 } {
   const validated = validateLanguageInput(
@@ -72,6 +108,7 @@ export function upsertLanguageInConfig(
       nativeName: input.nativeName,
       freqMedThreshold: input.freqMedThreshold,
       freqHighThreshold: input.freqHighThreshold,
+      fuzzyThreshold: input.fuzzyThreshold,
     },
     "dictionary-languages"
   );
@@ -85,6 +122,9 @@ export function upsertLanguageInConfig(
     if (validated.errorCode === "invalid_thresholds") {
       return { config, error: "invalid_thresholds" };
     }
+    if (validated.errorCode === "invalid_fuzzy_threshold") {
+      return { config, error: "invalid_fuzzy_threshold" };
+    }
     return { config, error: "invalid_fields" };
   }
 
@@ -93,6 +133,7 @@ export function upsertLanguageInConfig(
   const cleanNative = validated.value.nativeName;
   const med = validated.value.freqMedThreshold;
   const high = validated.value.freqHighThreshold;
+  const fuzzy = validated.value.fuzzyThreshold;
 
   if (!cleanCode || cleanCode.length < 2 || cleanCode.length > 8) {
     return { config, error: "invalid_code" };
@@ -126,6 +167,7 @@ export function upsertLanguageInConfig(
                 isActive: input.isActive,
                 freqMedThreshold: med,
                 freqHighThreshold: high,
+                fuzzyThreshold: fuzzy,
               }
             : l
         ),
@@ -149,6 +191,7 @@ export function upsertLanguageInConfig(
           isActive: input.isActive,
           freqMedThreshold: med,
           freqHighThreshold: high,
+          fuzzyThreshold: fuzzy,
         },
       ],
     },
@@ -306,7 +349,10 @@ export function loadDictionaryConfig(): DictionarySystemConfig {
         parsed.languages.length > 0
       ) {
         return {
-          languages: parsed.languages,
+          languages: parsed.languages.map((lang) => ({
+            ...lang,
+            fuzzyThreshold: clampFuzzyThreshold(lang.fuzzyThreshold),
+          })),
           rollingWindowDays: clampRollingWindowDays(
             parsed.rollingWindowDays ?? DEFAULT_ROLLING_WINDOW_DAYS
           ),

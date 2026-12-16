@@ -36,25 +36,25 @@ import {
   computeProgressPercent,
   estimateSearchOperationMs,
 } from "@/lib/loading/progress";
-import { MOCK_WORDS } from "@/lib/mocks/data";
 import {
-  filterWordsByDictionaryConfig,
   getActiveLanguages,
+  resolveLocaleSyncedDictionaryLanguage,
 } from "@/lib/config/dictionaryConfig";
 import { useDictionaryConfig } from "@/lib/config/useDictionaryConfig";
 import {
-  buildMergedSearchWords,
-  canUserSubmitDictionaryEntry,
+  FREE_MONTHLY_SUBMISSION_LIMIT,
   getUserDailySearchStorageKey,
   incrementUserSearchMetrics,
 } from "@/lib/dashboard/store";
-import { useSubmissionsStore } from "@/lib/dashboard/useSubmissionsStore";
+import { notifyDictionaryPulseUpdated } from "@/lib/dictionary/pulseClient";
 import { formatRelativeTimePair } from "@/lib/forum/store";
 import { useLiveNowMs } from "@/lib/forum/useForumStore";
 import {
   extractSuggestibleWord,
+  getWordHighlightSegments,
+  hasCombinedAndOperator,
+  hasWildcard,
   inferPatternLength,
-  searchMockWords,
 } from "@/lib/search/engine";
 import {
   DEFAULT_SEARCH_PREFERENCES,
@@ -67,12 +67,15 @@ import { useSearchHistory } from "@/lib/search/useSearchHistory";
 import {
   MAX_EXCLUDE_INPUT_LENGTH,
   MAX_SEARCH_QUERY_LENGTH,
+  hasActiveSearchFilters,
   safeJsonParse,
   sanitizeTextInput,
   validateSearchFiltersInput,
   validateSearchQueryInput,
 } from "@/lib/security/validation";
+import type { UiLocale } from "@/lib/i18n/types";
 import type {
+  DictionaryPulseStats,
   FrequencyTier,
   MatchReason,
   SearchFilterPreferences,
@@ -83,11 +86,30 @@ import type {
 const GUEST_STORAGE_KEY = "ca-demo-searches";
 const PAGE_SIZE_KEY = "ca-search-page-size";
 
+interface LiveSearchApiResponse {
+  ok?: boolean;
+  error?: string;
+  results?: SearchResultItem[];
+  totalCount?: number;
+  pulseStats?: DictionaryPulseStats | null;
+}
+
+interface SubmissionsQuotaApiResponse {
+  ok?: boolean;
+  monthlyUsed?: number;
+}
+
 function getTodayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function SearchWorkspace() {
+interface SearchWorkspaceProps {
+  onLanguageChange?: (languageCode: string) => void;
+}
+
+export function SearchWorkspace({
+  onLanguageChange,
+}: SearchWorkspaceProps = {}) {
   const { locale, t } = useI18n();
   const { user } = useAuth();
   const { startTask, updateTask, finishTask } = useGlobalLoading();
@@ -97,19 +119,58 @@ export function SearchWorkspace() {
     [dictConfig]
   );
   const historyItems = useSearchHistory();
-  const submissions = useSubmissionsStore();
   const nowMs = useLiveNowMs();
-  const currentMonthKey = useMemo(
-    () => new Date(nowMs).toISOString().slice(0, 7),
-    [nowMs]
-  );
-  const canSubmit = useMemo(
-    () => canUserSubmitDictionaryEntry(user, submissions, currentMonthKey),
-    [user, submissions, currentMonthKey]
-  );
-  const skeletonTimerRef = useRef<number | null>(null);
+  const [monthlySubmissionsUsed, setMonthlySubmissionsUsed] = useState<
+    number | null
+  >(null);
+
+  useEffect(() => {
+    if (!user || user.planTier === "paid") {
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+
+    fetch("/api/dictionary/submissions", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const contentType = res.headers.get("content-type") ?? "";
+        if (!res.ok || !contentType.includes("application/json")) return;
+        const data = (await res.json()) as SubmissionsQuotaApiResponse;
+        if (
+          active &&
+          !controller.signal.aborted &&
+          data.ok &&
+          typeof data.monthlyUsed === "number"
+        ) {
+          setMonthlySubmissionsUsed(data.monthlyUsed);
+        }
+      })
+      .catch(() => {
+        // Keep optimistic free quota if check is unavailable
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [user]);
+
+  const canSubmit = useMemo(() => {
+    if (!user) return false;
+    if (user.planTier === "paid") return true;
+    return (monthlySubmissionsUsed ?? 0) < FREE_MONTHLY_SUBMISSION_LIMIT;
+  }, [user, monthlySubmissionsUsed]);
+
+  const searchAbortRef = useRef<AbortController | null>(null);
   const progressIntervalRef = useRef<number | null>(null);
   const defaultLangRef = useRef<string>(user?.defaultLanguageCode || "en");
+  const localeRef = useRef<UiLocale>(locale);
+  const activeLanguagesRef = useRef(activeLanguages);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -139,12 +200,23 @@ export function SearchWorkspace() {
     urlRequestKey
   );
 
-  const [dictLang, setDictLang] = useState<string>(
-    () => initialUrlRequest?.lang || "en"
+  const [dictLang, setDictLang] = useState<string>(() =>
+    initialUrlRequest?.lang
+      ? initialUrlRequest.lang
+      : resolveLocaleSyncedDictionaryLanguage({
+          activeLanguages,
+          currentLanguageCode: user?.defaultLanguageCode || "en",
+          websiteLocale: locale,
+        })
   );
+  const [lastSyncedLocale, setLastSyncedLocale] = useState<UiLocale>(locale);
   const effectiveDictLang = activeLanguages.some((l) => l.code === dictLang)
     ? dictLang
     : (activeLanguages[0]?.code ?? dictLang);
+
+  useEffect(() => {
+    onLanguageChange?.(effectiveDictLang);
+  }, [effectiveDictLang, onLanguageChange]);
   const [query, setQuery] = useState<string>(
     () => initialUrlRequest?.query ?? ""
   );
@@ -203,6 +275,14 @@ export function SearchWorkspace() {
     defaultLangRef.current = user?.defaultLanguageCode || "en";
   }, [user?.defaultLanguageCode]);
 
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    activeLanguagesRef.current = activeLanguages;
+  }, [activeLanguages]);
+
   if (initialUrlRequest && urlRequestKey !== handledUrlKey) {
     setHandledUrlKey(urlRequestKey);
     if (initialUrlRequest.lang) {
@@ -223,16 +303,36 @@ export function SearchWorkspace() {
     setHandledUrlKey(null);
   }
 
+  if (locale !== lastSyncedLocale) {
+    setLastSyncedLocale(locale);
+    const nextLang = resolveLocaleSyncedDictionaryLanguage({
+      activeLanguages,
+      currentLanguageCode: dictLang,
+      websiteLocale: locale,
+    });
+    if (nextLang !== dictLang) {
+      setDictLang(nextLang);
+    }
+  }
+
   useEffect(() => {
     if (searchParams.get("q")) {
       router.replace(pathname, { scroll: false });
     }
   }, [searchParams, router, pathname]);
 
-  // Hydrate user language preference, daily search quota, and page size
+  // Hydrate user language preference (only when website locale is not an active dictionary language), daily search quota, and page size
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (!hasUrlLangOverride && user?.defaultLanguageCode) {
+      const websiteLocaleIsActive = activeLanguages.some(
+        (l) => l.code.toLowerCase() === locale.toLowerCase()
+      );
+      if (
+        !hasUrlLangOverride &&
+        !websiteLocaleIsActive &&
+        user?.defaultLanguageCode &&
+        activeLanguages.some((l) => l.code === user.defaultLanguageCode)
+      ) {
         setDictLang(user.defaultLanguageCode);
       }
 
@@ -269,21 +369,34 @@ export function SearchWorkspace() {
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [storageKey, user?.defaultLanguageCode, hasUrlLangOverride]);
+  }, [
+    storageKey,
+    user?.defaultLanguageCode,
+    hasUrlLangOverride,
+    activeLanguages,
+    locale,
+  ]);
 
   // Reset search query, results, and filters when leaving /search (including Next.js <Activity> hide)
   useLayoutEffect(() => {
     return () => {
-      if (skeletonTimerRef.current !== null) {
-        window.clearTimeout(skeletonTimerRef.current);
-        skeletonTimerRef.current = null;
+      if (searchAbortRef.current) {
+        searchAbortRef.current.abort();
+        searchAbortRef.current = null;
       }
       if (progressIntervalRef.current !== null) {
         window.clearInterval(progressIntervalRef.current);
         progressIntervalRef.current = null;
       }
       finishTask("search-query");
-      setDictLang(defaultLangRef.current);
+      setDictLang(
+        resolveLocaleSyncedDictionaryLanguage({
+          activeLanguages: activeLanguagesRef.current,
+          currentLanguageCode: defaultLangRef.current,
+          websiteLocale: localeRef.current,
+        })
+      );
+      setLastSyncedLocale(localeRef.current);
       setQuery("");
       setExecutedQuery("");
       setExactLength("");
@@ -323,35 +436,16 @@ export function SearchWorkspace() {
   const remaining =
     dailyLimit === Infinity ? Infinity : Math.max(0, dailyLimit - usedToday);
 
-  const computeResults = (params: {
-    queryText: string;
-    languageCode: string;
-    exactLenStr: string;
-    minFreqStr: string;
-    maxFreqStr: string;
-    excludeStr: string;
-    fuzzy: boolean;
-  }): SearchResultItem[] => {
-    const excludeTerms = params.excludeStr
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const hasFilterInput = useMemo(
+    () =>
+      (exactLength.trim() !== "" && Number(exactLength) !== 0) ||
+      minFreq.trim() !== "" ||
+      maxFreq.trim() !== "" ||
+      excludeInput.split(",").some((term) => term.trim().length > 0),
+    [exactLength, minFreq, maxFreq, excludeInput]
+  );
 
-    const baseWords = filterWordsByDictionaryConfig(MOCK_WORDS, dictConfig);
-    const searchableWords = buildMergedSearchWords(baseWords, submissions);
-    return searchMockWords(searchableWords, dictConfig.languages, {
-      query: params.queryText,
-      languageCode: params.languageCode,
-      exactLength: params.exactLenStr ? Number(params.exactLenStr) : undefined,
-      minFreq: params.minFreqStr ? Number(params.minFreqStr) : undefined,
-      maxFreq: params.maxFreqStr ? Number(params.maxFreqStr) : undefined,
-      excludeTerms,
-      includeFuzzy: params.fuzzy,
-      rollingWindowDays: dictConfig.rollingWindowDays,
-    });
-  };
-
-  const triggerSearchExecution = (opts: {
+  const triggerSearchExecution = async (opts: {
     queryText: string;
     languageCode: string;
     exactLenStr: string;
@@ -362,21 +456,6 @@ export function SearchWorkspace() {
     chargeQuota: boolean;
     recordHistory: boolean;
   }) => {
-    const queryCheck = validateSearchQueryInput(opts.queryText, "search-page");
-    if (!queryCheck.ok) {
-      if (queryCheck.errorCode === "empty_query") {
-        return;
-      }
-      if (queryCheck.errorCode === "query_too_long") {
-        setSearchError(t.searchPage.validationQueryTooLong);
-      } else if (queryCheck.errorCode === "too_many_wildcards") {
-        setSearchError(t.searchPage.validationTooManyWildcards);
-      } else {
-        setSearchError(t.searchPage.validationUnsafeInput);
-      }
-      return;
-    }
-
     const filterCheck = validateSearchFiltersInput(
       {
         exactLengthStr: opts.exactLenStr,
@@ -395,35 +474,50 @@ export function SearchWorkspace() {
       return;
     }
 
+    const hasActiveFilters = hasActiveSearchFilters(filterCheck.value);
+    const queryCheck = validateSearchQueryInput(opts.queryText, "search-page", {
+      allowEmpty: hasActiveFilters,
+    });
+    if (!queryCheck.ok) {
+      if (queryCheck.errorCode === "empty_query") {
+        return;
+      }
+      if (queryCheck.errorCode === "query_too_long") {
+        setSearchError(t.searchPage.validationQueryTooLong);
+      } else if (queryCheck.errorCode === "too_many_wildcards") {
+        setSearchError(t.searchPage.validationTooManyWildcards);
+      } else {
+        setSearchError(t.searchPage.validationUnsafeInput);
+      }
+      return;
+    }
+
     if (opts.chargeQuota && remaining !== Infinity && remaining <= 0) return;
 
     setSearchError("");
     setSearchLoadError(null);
     setLastAttemptParams(opts);
     const trimmed = queryCheck.value;
+    const effectiveFuzzy = opts.fuzzy && !hasCombinedAndOperator(trimmed);
 
-    const baseWords = filterWordsByDictionaryConfig(MOCK_WORDS, dictConfig);
-    const searchableWords = buildMergedSearchWords(baseWords, submissions);
-    const hasActiveFilters =
-      Boolean(filterCheck.value.exactLength) ||
-      filterCheck.value.minFreq !== undefined ||
-      filterCheck.value.maxFreq !== undefined ||
-      filterCheck.value.excludeTerms.length > 0;
     const estimatedMs = estimateSearchOperationMs({
       query: trimmed,
-      includeFuzzy: opts.fuzzy,
+      includeFuzzy: effectiveFuzzy,
       hasFilters: hasActiveFilters,
-      dictionarySize: searchableWords.length,
+      dictionarySize: 200,
     });
 
-    if (skeletonTimerRef.current !== null) {
-      window.clearTimeout(skeletonTimerRef.current);
-      skeletonTimerRef.current = null;
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+      searchAbortRef.current = null;
     }
     if (progressIntervalRef.current !== null) {
       window.clearInterval(progressIntervalRef.current);
       progressIntervalRef.current = null;
     }
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
 
     setIsSearching(true);
     setSearchProgress(12);
@@ -449,86 +543,107 @@ export function SearchWorkspace() {
       }
     }, 60);
 
-    skeletonTimerRef.current = window.setTimeout(() => {
+    try {
+      const res = await fetch("/api/dictionary/search", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          query: trimmed,
+          languageCode: opts.languageCode,
+          exactLength: filterCheck.value.exactLength,
+          minFreq: filterCheck.value.minFreq,
+          maxFreq: filterCheck.value.maxFreq,
+          excludeTerms: filterCheck.value.excludeTerms,
+          includeFuzzy: effectiveFuzzy,
+          limit: 200,
+          logSearch: opts.chargeQuota,
+          pulseLanguageCode: opts.languageCode,
+        }),
+      });
+
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/json")) {
+        throw new Error("invalid_response");
+      }
+
+      const data = (await res.json()) as LiveSearchApiResponse;
+      if (!res.ok || !data.ok || !Array.isArray(data.results)) {
+        throw new Error(data.error || "search_failed");
+      }
+
+      if (controller.signal.aborted) return;
+
       if (progressIntervalRef.current !== null) {
         window.clearInterval(progressIntervalRef.current);
         progressIntervalRef.current = null;
       }
 
-      try {
-        const found = computeResults({
-          queryText: trimmed,
+      const found = data.results;
+      setResults(found);
+      setExecutedQuery(trimmed);
+      setPage(1);
+      setSearchProgress(100);
+      setSearchRemainingMs(0);
+      setIsSearching(false);
+      finishTask("search-query");
+
+      if (opts.recordHistory) {
+        const nextHistory = upsertSearchHistoryItem(historyItems, {
+          query: trimmed,
           languageCode: opts.languageCode,
-          exactLenStr:
-            filterCheck.value.exactLength !== undefined
-              ? String(filterCheck.value.exactLength)
-              : "",
-          minFreqStr:
-            filterCheck.value.minFreq !== undefined
-              ? String(filterCheck.value.minFreq)
-              : "",
-          maxFreqStr:
-            filterCheck.value.maxFreq !== undefined
-              ? String(filterCheck.value.maxFreq)
-              : "",
-          excludeStr: filterCheck.value.excludeTerms.join(", "),
-          fuzzy: opts.fuzzy,
+          exactLength: filterCheck.value.exactLength,
+          minFreq: filterCheck.value.minFreq,
+          maxFreq: filterCheck.value.maxFreq,
+          excludeTerms: filterCheck.value.excludeTerms,
+          includeFuzzy: opts.fuzzy,
+          resultCount: found.length,
+          createdAt: new Date().toISOString(),
         });
-
-        setResults(found);
-        setExecutedQuery(trimmed);
-        setPage(1);
-        setSearchProgress(100);
-        setSearchRemainingMs(0);
-        setIsSearching(false);
-        finishTask("search-query");
-
-        if (opts.recordHistory) {
-          const nextHistory = upsertSearchHistoryItem(historyItems, {
-            query: trimmed,
-            languageCode: opts.languageCode,
-            exactLength: filterCheck.value.exactLength,
-            minFreq: filterCheck.value.minFreq,
-            maxFreq: filterCheck.value.maxFreq,
-            excludeTerms: filterCheck.value.excludeTerms,
-            includeFuzzy: opts.fuzzy,
-            resultCount: found.length,
-            createdAt: new Date().toISOString(),
-          });
-          saveSearchHistory(nextHistory);
-        }
-
-        if (opts.chargeQuota) {
-          if (user) {
-            incrementUserSearchMetrics(user.id);
-          }
-
-          if (dailyLimit !== Infinity) {
-            const nextUsed = usedToday + 1;
-            setUsedToday(nextUsed);
-            try {
-              window.localStorage.setItem(
-                storageKey,
-                JSON.stringify({ date: getTodayKey(), count: nextUsed })
-              );
-            } catch {
-              // ignore storage errors
-            }
-          }
-        }
-      } catch {
-        setIsSearching(false);
-        setSearchProgress(0);
-        setSearchRemainingMs(0);
-        setSearchLoadError(t.loading.searchLoadError);
-        finishTask("search-query");
+        saveSearchHistory(nextHistory);
       }
-    }, estimatedMs);
+
+      if (opts.chargeQuota) {
+        notifyDictionaryPulseUpdated(data.pulseStats ?? undefined);
+
+        if (user) {
+          incrementUserSearchMetrics(user.id);
+        }
+
+        if (dailyLimit !== Infinity) {
+          const nextUsed = usedToday + 1;
+          setUsedToday(nextUsed);
+          try {
+            window.localStorage.setItem(
+              storageKey,
+              JSON.stringify({ date: getTodayKey(), count: nextUsed })
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
+    } catch {
+      if (controller.signal.aborted) return;
+      if (progressIntervalRef.current !== null) {
+        window.clearInterval(progressIntervalRef.current);
+        progressIntervalRef.current = null;
+      }
+      setIsSearching(false);
+      setSearchProgress(0);
+      setSearchRemainingMs(0);
+      setSearchLoadError(t.loading.searchLoadError);
+      finishTask("search-query");
+    }
   };
 
   const runSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    triggerSearchExecution({
+    void triggerSearchExecution({
       queryText: query,
       languageCode: effectiveDictLang,
       exactLenStr: exactLength,
@@ -595,8 +710,15 @@ export function SearchWorkspace() {
     excludeStr: string;
     fuzzy: boolean;
   }) => {
-    if (results !== null && query.trim()) {
-      const updated = computeResults({
+    if (results === null) return;
+    const nextHasFilters =
+      (nextFilters.exactLenStr.trim() !== "" &&
+        Number(nextFilters.exactLenStr) !== 0) ||
+      nextFilters.minFreqStr.trim() !== "" ||
+      nextFilters.maxFreqStr.trim() !== "" ||
+      nextFilters.excludeStr.split(",").some((term) => term.trim().length > 0);
+    if (query.trim() || nextHasFilters) {
+      void triggerSearchExecution({
         queryText: query.trim(),
         languageCode: effectiveDictLang,
         exactLenStr: nextFilters.exactLenStr,
@@ -604,9 +726,12 @@ export function SearchWorkspace() {
         maxFreqStr: nextFilters.maxFreqStr,
         excludeStr: nextFilters.excludeStr,
         fuzzy: nextFilters.fuzzy,
+        chargeQuota: false,
+        recordHistory: false,
       });
-      setResults(updated);
-      setExecutedQuery(query.trim());
+    } else {
+      setResults(null);
+      setExecutedQuery("");
       setPage(1);
     }
   };
@@ -665,7 +790,7 @@ export function SearchWorkspace() {
       includeFuzzy: item.includeFuzzy,
     });
 
-    triggerSearchExecution({
+    void triggerSearchExecution({
       queryText: item.query,
       languageCode: item.languageCode,
       exactLenStr: nextExact,
@@ -679,58 +804,27 @@ export function SearchWorkspace() {
   };
 
   const activeFilterChips = useMemo(() => {
-    const chips: { id: string; label: string; onRemove: () => void }[] = [];
+    const chips: {
+      id: "length" | "minFreq" | "maxFreq" | "exclude" | "noFuzzy";
+      label: string;
+    }[] = [];
 
     if (exactLength && Number(exactLength) > 0) {
       chips.push({
         id: "length",
         label: t.searchPage.filterChipLength.replace("{n}", exactLength),
-        onRemove: () => {
-          setExactLength("");
-          setIsLengthAutoInferred(false);
-          persistPrefs({ exactLength: "" });
-          reFilterIfResultsPresent({
-            exactLenStr: "",
-            minFreqStr: minFreq,
-            maxFreqStr: maxFreq,
-            excludeStr: excludeInput,
-            fuzzy: includeFuzzy,
-          });
-        },
       });
     }
     if (minFreq !== "") {
       chips.push({
         id: "minFreq",
         label: t.searchPage.filterChipMinFreq.replace("{n}", minFreq),
-        onRemove: () => {
-          setMinFreq("");
-          persistPrefs({ minFreq: "" });
-          reFilterIfResultsPresent({
-            exactLenStr: exactLength,
-            minFreqStr: "",
-            maxFreqStr: maxFreq,
-            excludeStr: excludeInput,
-            fuzzy: includeFuzzy,
-          });
-        },
       });
     }
     if (maxFreq !== "") {
       chips.push({
         id: "maxFreq",
         label: t.searchPage.filterChipMaxFreq.replace("{n}", maxFreq),
-        onRemove: () => {
-          setMaxFreq("");
-          persistPrefs({ maxFreq: "" });
-          reFilterIfResultsPresent({
-            exactLenStr: exactLength,
-            minFreqStr: minFreq,
-            maxFreqStr: "",
-            excludeStr: excludeInput,
-            fuzzy: includeFuzzy,
-          });
-        },
       });
     }
     if (excludeInput.trim()) {
@@ -740,39 +834,79 @@ export function SearchWorkspace() {
           "{terms}",
           excludeInput.trim()
         ),
-        onRemove: () => {
-          setExcludeInput("");
-          persistPrefs({ excludeInput: "" });
-          reFilterIfResultsPresent({
-            exactLenStr: exactLength,
-            minFreqStr: minFreq,
-            maxFreqStr: maxFreq,
-            excludeStr: "",
-            fuzzy: includeFuzzy,
-          });
-        },
       });
     }
     if (!includeFuzzy) {
       chips.push({
         id: "noFuzzy",
         label: t.searchPage.filterChipNoFuzzy,
-        onRemove: () => {
-          setIncludeFuzzy(true);
-          persistPrefs({ includeFuzzy: true });
-          reFilterIfResultsPresent({
-            exactLenStr: exactLength,
-            minFreqStr: minFreq,
-            maxFreqStr: maxFreq,
-            excludeStr: excludeInput,
-            fuzzy: true,
-          });
-        },
       });
     }
     return chips;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exactLength, minFreq, maxFreq, excludeInput, includeFuzzy, results, query, effectiveDictLang, t]);
+  }, [exactLength, minFreq, maxFreq, excludeInput, includeFuzzy, t]);
+
+  const handleRemoveFilterChip = (
+    id: "length" | "minFreq" | "maxFreq" | "exclude" | "noFuzzy"
+  ) => {
+    if (id === "length") {
+      setExactLength("");
+      setIsLengthAutoInferred(false);
+      persistPrefs({ exactLength: "" });
+      reFilterIfResultsPresent({
+        exactLenStr: "",
+        minFreqStr: minFreq,
+        maxFreqStr: maxFreq,
+        excludeStr: excludeInput,
+        fuzzy: includeFuzzy,
+      });
+      return;
+    }
+    if (id === "minFreq") {
+      setMinFreq("");
+      persistPrefs({ minFreq: "" });
+      reFilterIfResultsPresent({
+        exactLenStr: exactLength,
+        minFreqStr: "",
+        maxFreqStr: maxFreq,
+        excludeStr: excludeInput,
+        fuzzy: includeFuzzy,
+      });
+      return;
+    }
+    if (id === "maxFreq") {
+      setMaxFreq("");
+      persistPrefs({ maxFreq: "" });
+      reFilterIfResultsPresent({
+        exactLenStr: exactLength,
+        minFreqStr: minFreq,
+        maxFreqStr: "",
+        excludeStr: excludeInput,
+        fuzzy: includeFuzzy,
+      });
+      return;
+    }
+    if (id === "exclude") {
+      setExcludeInput("");
+      persistPrefs({ excludeInput: "" });
+      reFilterIfResultsPresent({
+        exactLenStr: exactLength,
+        minFreqStr: minFreq,
+        maxFreqStr: maxFreq,
+        excludeStr: "",
+        fuzzy: includeFuzzy,
+      });
+      return;
+    }
+    setIncludeFuzzy(true);
+    persistPrefs({ includeFuzzy: true });
+    reFilterIfResultsPresent({
+      exactLenStr: exactLength,
+      minFreqStr: minFreq,
+      maxFreqStr: maxFreq,
+      excludeStr: excludeInput,
+      fuzzy: true,
+    });
+  };
 
   const totalResults = results?.length ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalResults / pageSize));
@@ -829,7 +963,13 @@ export function SearchWorkspace() {
   };
 
   const hasWildcardHighlights = pagedResults.some(
-    (item) => item.matchReason === "pattern"
+    (item) =>
+      (item.matchReason === "pattern" ||
+        (item.matchReason === "word_and_meaning" &&
+          hasWildcard(executedQuery))) &&
+      getWordHighlightSegments(item.word, executedQuery, item.matchReason).some(
+        (seg) => seg.kind === "matched" || seg.kind === "wildcard"
+      )
   );
   const hasFuzzyHighlights = pagedResults.some(
     (item) => item.matchReason === "fuzzy"
@@ -845,8 +985,8 @@ export function SearchWorkspace() {
     startTask("search-refresh", t.loading.refreshing, 350);
     await new Promise((resolve) => window.setTimeout(resolve, 260));
     finishTask("search-refresh");
-    if (query.trim() && results !== null) {
-      triggerSearchExecution({
+    if ((query.trim() || hasFilterInput) && results !== null) {
+      void triggerSearchExecution({
         queryText: query,
         languageCode: effectiveDictLang,
         exactLenStr: exactLength,
@@ -930,7 +1070,10 @@ export function SearchWorkspace() {
 
         <button
           type="submit"
-          disabled={!query.trim() || (remaining !== Infinity && remaining <= 0)}
+          disabled={
+            (!query.trim() && !hasFilterInput) ||
+            (remaining !== Infinity && remaining <= 0)
+          }
           className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover px-6 text-sm sm:text-base font-bold text-primary-foreground shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
         >
           <Search className="size-4" />
@@ -1111,7 +1254,7 @@ export function SearchWorkspace() {
               <button
                 key={chip.id}
                 type="button"
-                onClick={chip.onRemove}
+                onClick={() => handleRemoveFilterChip(chip.id)}
                 className="inline-flex items-center gap-1.5 rounded-lg min-h-12 sm:min-h-8 px-3 sm:px-2.5 border border-primary/25 bg-bg-light dark:bg-bg-dark text-xs font-semibold text-ink-light dark:text-ink-dark hover:border-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <span>{chip.label}</span>
@@ -1135,9 +1278,9 @@ export function SearchWorkspace() {
           message={searchLoadError}
           onRetry={() => {
             if (lastAttemptParams) {
-              triggerSearchExecution(lastAttemptParams);
-            } else if (query.trim()) {
-              triggerSearchExecution({
+              void triggerSearchExecution(lastAttemptParams);
+            } else if (query.trim() || hasFilterInput) {
+              void triggerSearchExecution({
                 queryText: query,
                 languageCode: effectiveDictLang,
                 exactLenStr: exactLength,
@@ -1231,7 +1374,7 @@ export function SearchWorkspace() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-primary/15 bg-bg-light/60 dark:bg-bg-dark/40 px-4 py-2.5 text-xs text-ink-light/75 dark:text-ink-dark/75">
               {hasWildcardHighlights && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="bg-primary/40 dark:bg-primary/30 px-1.5 font-bold text-ink-light dark:text-ink-dark">
+                  <span className="bg-primary/30 dark:bg-primary/25 px-1.5 font-bold text-ink-light dark:text-ink-dark">
                     A
                   </span>
                   <span>{t.searchPage.highlightWildcardHint}</span>
@@ -1555,6 +1698,22 @@ export function SearchWorkspace() {
                   )
                 );
               }
+              if (item.minFreq !== undefined) {
+                metaParts.push(
+                  t.searchPage.filterChipMinFreq.replace(
+                    "{n}",
+                    String(item.minFreq)
+                  )
+                );
+              }
+              if (item.maxFreq !== undefined) {
+                metaParts.push(
+                  t.searchPage.filterChipMaxFreq.replace(
+                    "{n}",
+                    String(item.maxFreq)
+                  )
+                );
+              }
               if (item.excludeTerms.length > 0) {
                 metaParts.push(
                   t.searchPage.filterChipExclude.replace(
@@ -1582,7 +1741,7 @@ export function SearchWorkspace() {
                       className="min-w-0 min-h-12 flex-1 text-left group cursor-pointer py-1.5 pr-1"
                     >
                       <p className="text-sm font-bold text-ink-light dark:text-ink-dark group-hover:text-amber-700 dark:group-hover:text-primary truncate">
-                        {item.query}
+                        {item.query || t.searchPage.advancedFilters}
                       </p>
                       <p className="text-xs text-ink-light/60 dark:text-ink-dark/60 truncate tabular-nums">
                         {metaParts.join(" · ")}

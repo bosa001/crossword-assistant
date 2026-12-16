@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTrustedSameOriginRequest } from "@/lib/auth/serverAuth";
 import { isPasswordStrong, safeJsonParse } from "@/lib/security/validation";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import {
   mapSupabaseProfileToUserProfile,
@@ -14,7 +15,14 @@ export async function POST(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
     return NextResponse.json(
       { ok: false, error: "forbidden_origin" },
-      { status: 403, headers: NO_STORE_HEADERS }
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { ok: false, error: "supabase_not_configured" },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -107,10 +115,14 @@ export async function POST(request: NextRequest) {
       },
       { status: 200, headers: NO_STORE_HEADERS }
     );
-  } catch {
+  } catch (err) {
+    console.error(
+      "[api/auth/change-password] Unexpected error:",
+      err instanceof Error ? err.message : "unknown"
+    );
     return NextResponse.json(
-      { ok: false, error: "invalid_input" },
-      { status: 400, headers: NO_STORE_HEADERS }
+      { ok: false, error: "auth_service_unavailable" },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

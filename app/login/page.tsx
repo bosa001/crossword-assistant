@@ -55,7 +55,15 @@ function LoginFormContent() {
       case "account_deleted":
         return t.auth.validation.accountDeleted;
       case "email_not_confirmed":
-        return "Please confirm your email address before signing in.";
+        return t.auth.validation.emailNotConfirmed;
+      case "profile_missing":
+        return t.auth.validation.profileMissing;
+      case "supabase_not_configured":
+        return t.auth.validation.supabaseNotConfigured;
+      case "auth_service_unavailable":
+        return t.auth.validation.authServiceUnavailable;
+      case "network_error":
+        return t.auth.validation.networkError;
       case "rate_limited":
         return t.auth.validation.rateLimited;
       case "invalid_credentials":

@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import {
+  isSafeForumImageUrl,
   isSafeHttpUrl,
   tokenizeInlineTextMarks,
   tokenizeSafeComment,
@@ -262,7 +263,7 @@ function serializeParagraphContent(nodes?: JSONContent[]): string {
       flushPending();
       const src =
         typeof node.attrs?.src === "string" ? node.attrs.src.trim() : "";
-      if (isSafeHttpUrl(src)) {
+      if (isSafeForumImageUrl(src)) {
         const rawAlt =
           typeof node.attrs?.alt === "string" ? node.attrs.alt : "image";
         const safeAlt =
@@ -301,7 +302,7 @@ export function tiptapDocToMarkdown(doc: JSONContent | null | undefined): string
     } else if (block.type === "image") {
       const src =
         typeof block.attrs?.src === "string" ? block.attrs.src.trim() : "";
-      if (isSafeHttpUrl(src)) {
+      if (isSafeForumImageUrl(src)) {
         const rawAlt =
           typeof block.attrs?.alt === "string" ? block.attrs.alt : "image";
         const safeAlt =

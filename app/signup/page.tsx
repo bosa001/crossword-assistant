@@ -54,6 +54,16 @@ function SignUpFormContent() {
         return t.auth.validation.nicknameTaken;
       case "account_deleted":
         return t.auth.validation.accountDeleted;
+      case "rate_limited":
+        return t.auth.validation.rateLimited;
+      case "profile_missing":
+        return t.auth.validation.profileMissing;
+      case "supabase_not_configured":
+        return t.auth.validation.supabaseNotConfigured;
+      case "auth_service_unavailable":
+        return t.auth.validation.authServiceUnavailable;
+      case "network_error":
+        return t.auth.validation.networkError;
       default:
         return t.auth.validation.authErrorGeneric;
     }

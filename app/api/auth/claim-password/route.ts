@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
     return NextResponse.json(
       { ok: false, error: "forbidden_origin" },
-      { status: 403, headers: NO_STORE_HEADERS }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   }
 

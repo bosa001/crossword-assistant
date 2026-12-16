@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 interface ResponsiveDialogProps {
   open: boolean;
@@ -49,7 +50,7 @@ export function ResponsiveDialog({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 1) return;
@@ -90,7 +91,7 @@ export function ResponsiveDialog({
     }
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -124,6 +125,7 @@ export function ResponsiveDialog({
         />
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

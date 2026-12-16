@@ -162,6 +162,14 @@ function SettingsContent() {
           setError(t.auth.validation.passwordComplexity);
         } else if (pwRes.error === "unauthorized") {
           setError(t.auth.validation.sessionExpired);
+        } else if (pwRes.error === "rate_limited") {
+          setError(t.auth.validation.rateLimited);
+        } else if (pwRes.error === "supabase_not_configured") {
+          setError(t.auth.validation.supabaseNotConfigured);
+        } else if (pwRes.error === "auth_service_unavailable") {
+          setError(t.auth.validation.authServiceUnavailable);
+        } else if (pwRes.error === "network_error") {
+          setError(t.auth.validation.networkError);
         } else {
           setError(t.auth.validation.authErrorGeneric);
         }

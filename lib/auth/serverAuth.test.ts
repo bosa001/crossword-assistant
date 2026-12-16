@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   changeAccountPassword,
-  claimInitialAccountPassword,
   hashPasswordScrypt,
   loginAccountWithPassword,
   resetServerAuthStoreForTests,

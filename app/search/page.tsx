@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useState } from "react";
 import { SectionErrorBoundary } from "@/app/components/common/LoadingIndicators";
 import { SearchWorkspaceSkeleton } from "@/app/components/common/Skeletons";
 import { Header } from "@/app/components/layout/Header";
@@ -10,6 +10,10 @@ import { StatsAndAdSidebar } from "@/app/components/layout/StatsAndAdSidebar";
 import { SearchWorkspace } from "@/app/components/search/SearchWorkspace";
 
 export default function SearchPage() {
+  const [searchLanguageCode, setSearchLanguageCode] = useState<
+    string | undefined
+  >(undefined);
+
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
@@ -19,11 +23,11 @@ export default function SearchPage() {
         <div className="min-w-0 flex-1 px-4 sm:px-6 lg:px-8 py-6">
           <SectionErrorBoundary>
             <Suspense fallback={<SearchWorkspaceSkeleton />}>
-              <SearchWorkspace />
+              <SearchWorkspace onLanguageChange={setSearchLanguageCode} />
             </Suspense>
           </SectionErrorBoundary>
         </div>
-        <StatsAndAdSidebar />
+        <StatsAndAdSidebar searchLanguageCode={searchLanguageCode} />
       </main>
 
       <Footer />

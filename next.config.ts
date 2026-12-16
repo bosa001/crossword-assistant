@@ -62,6 +62,17 @@ const securityHeaders = [
   },
 ];
 
+const apiSecurityHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: "default-src 'none'",
+  },
+  {
+    key: "X-Content-Type-Options",
+    value: "nosniff",
+  },
+];
+
 const nextConfig: NextConfig = {
   /* config options here */
   output: "standalone",
@@ -77,6 +88,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/api/:path*",
+        headers: apiSecurityHeaders,
+      },
+      {
         source: "/sw.js",
         headers: [
           ...securityHeaders,
@@ -87,7 +102,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/:path*",
+        source: "/((?!api/).*)",
         headers: securityHeaders,
       },
     ];

@@ -18,6 +18,7 @@ import {
   getSelectableForumMembers,
   removeUserFromPrivateTopicsInState,
   sortTopicPosts,
+  syncForumCategoriesInState,
   togglePostLikeInState,
   toggleTopicFavoriteInState,
   toggleTopicPinInState,
@@ -241,6 +242,57 @@ describe("forum store & safe formatter", () => {
       descriptionSl: "",
     });
     expect(dup.error).toBe("duplicate_slug");
+
+    // Same slug IS allowed in a different language ("sl")
+    const slSameSlug = upsertForumCategoryInState(created.state, {
+      slug: "cryptic-clues",
+      languageCode: "sl",
+      nameEn: "Cryptic Clues (SL)",
+      nameSl: "Kriptični namigi (SL)",
+      descriptionEn: "Slovenian cryptic clues.",
+      descriptionSl: "Slovenski kriptični namigi.",
+    });
+    expect(slSameSlug.error).toBeUndefined();
+    const addedSlCat = slSameSlug.state.categories.find(
+      (c) => c.slug === "cryptic-clues" && c.languageCode === "sl"
+    );
+    expect(addedSlCat).toBeTruthy();
+
+    // Duplicate slug within "sl" is blocked
+    const slDup = upsertForumCategoryInState(slSameSlug.state, {
+      slug: "cryptic-clues",
+      languageCode: "sl",
+      nameEn: "Duplicate SL",
+      nameSl: "Podvojena SL",
+      descriptionEn: "",
+      descriptionSl: "",
+    });
+    expect(slDup.error).toBe("duplicate_slug");
+
+    // Filtering topics by category languageCode scopes results cleanly
+    const slTopics = filterAndSortTopics(
+      slSameSlug.state.topics,
+      slSameSlug.state.posts,
+      {
+        languageCode: "sl",
+        categories: slSameSlug.state.categories,
+      }
+    );
+    expect(slTopics).toHaveLength(0);
+    const enTopics = filterAndSortTopics(
+      slSameSlug.state.topics,
+      slSameSlug.state.posts,
+      {
+        languageCode: "en",
+        categories: slSameSlug.state.categories,
+      }
+    );
+    expect(enTopics.length).toBeGreaterThan(0);
+
+    // syncForumCategoriesInState keeps reference when unchanged
+    expect(
+      syncForumCategoriesInState(slSameSlug.state, slSameSlug.state.categories)
+    ).toBe(slSameSlug.state);
 
     // Category 1 has active topics -> blocked
     const blockedDelete = deleteForumCategoryInState(created.state, 1);

@@ -38,7 +38,11 @@ export function getTodayDateKey(date = new Date()): string {
 }
 
 export function isDictionaryModerator(user: UserProfile | null): boolean {
-  return user?.dictionaryRole === "editor" || user?.dictionaryRole === "admin";
+  return (
+    user?.dictionaryRole === "editor" ||
+    user?.dictionaryRole === "admin" ||
+    Boolean(user?.isSuperadmin)
+  );
 }
 
 export function isEditorialChangeType(type: SubmissionType): boolean {
@@ -230,12 +234,28 @@ export function formatSubmissionDateTooltip(
   return `${formatted} UTC`;
 }
 
+export interface DuplicateWordMeaningItem {
+  id?: number;
+  meaning: string;
+}
+
 export interface DuplicateWordMatch {
   existingWordId?: number;
   word: string;
   languageCode: string;
   frequencyTier: FrequencyTier;
   meanings: string[];
+  meaningItems?: DuplicateWordMeaningItem[];
+}
+
+export function getDuplicateMeaningItems(
+  match: DuplicateWordMatch | null | undefined
+): DuplicateWordMeaningItem[] {
+  if (!match) return [];
+  if (Array.isArray(match.meaningItems) && match.meaningItems.length > 0) {
+    return match.meaningItems;
+  }
+  return match.meanings.map((meaning) => ({ meaning }));
 }
 
 export function findDuplicateWord(
@@ -261,16 +281,22 @@ export function findDuplicateWord(
     return null;
   }
 
-  const meanings = match.meanings
-    .filter((m) => m.status === "approved")
-    .map((m) => m.meaning);
+  const seen = new Set<string>();
+  const meaningItems: DuplicateWordMeaningItem[] = [];
+  for (const m of match.meanings) {
+    if (m.status !== "approved") continue;
+    if (seen.has(m.meaning)) continue;
+    seen.add(m.meaning);
+    meaningItems.push({ id: m.id, meaning: m.meaning });
+  }
 
   return {
     existingWordId: match.id,
     word: match.word,
     languageCode,
     frequencyTier: computeFrequencyTier(match.rollingHits30d ?? 15, lang),
-    meanings: Array.from(new Set(meanings)),
+    meanings: meaningItems.map((item) => item.meaning),
+    meaningItems,
   };
 }
 
@@ -512,7 +538,11 @@ export function applyBulkSubmissionStatus(
 
   let updatedCount = 0;
   const next = submissions.map((item) => {
-    if (idSet.has(item.id) && item.status !== nextStatus) {
+    const canTransition =
+      nextStatus === "approved" || nextStatus === "declined"
+        ? item.status === "pending"
+        : item.status !== nextStatus;
+    if (idSet.has(item.id) && canTransition) {
       updatedCount += 1;
       return { ...item, status: nextStatus };
     }

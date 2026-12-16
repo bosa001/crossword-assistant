@@ -6,6 +6,7 @@ import {
   validateEmailInput,
   validateNicknameInput,
 } from "@/lib/security/validation";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import {
   mapSupabaseProfileToUserProfile,
@@ -19,10 +20,11 @@ export async function POST(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
     return NextResponse.json(
       { ok: false, error: "forbidden_origin" },
-      { status: 403, headers: NO_STORE_HEADERS }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   }
 
+  let parsed: Record<string, unknown> | null = null;
   try {
     const raw = await request.text();
     if (!raw || raw.length > MAX_BODY_BYTES) {
@@ -31,14 +33,20 @@ export async function POST(request: NextRequest) {
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
+    parsed = safeJsonParse<Record<string, unknown>>(raw, "api-signup");
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "invalid_input" },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
 
-    const parsed = safeJsonParse<Record<string, unknown>>(raw, "api-signup");
-    if (!parsed || typeof parsed !== "object") {
-      return NextResponse.json(
-        { ok: false, error: "invalid_input" },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
+  if (!parsed || typeof parsed !== "object") {
+    return NextResponse.json(
+      { ok: false, error: "invalid_input" },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
 
     const rawNickname =
       typeof parsed.nickname === "string" ? parsed.nickname : "";
@@ -82,6 +90,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { ok: false, error: "supabase_not_configured" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  try {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.signUp({
       email: emailCheck.value,
@@ -178,10 +194,14 @@ export async function POST(request: NextRequest) {
       },
       { status: 201, headers: NO_STORE_HEADERS }
     );
-  } catch {
+  } catch (err) {
+    console.error(
+      "[api/auth/signup] Unexpected error:",
+      err instanceof Error ? err.message : "unknown"
+    );
     return NextResponse.json(
-      { ok: false, error: "invalid_input" },
-      { status: 400, headers: NO_STORE_HEADERS }
+      { ok: false, error: "auth_service_unavailable" },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

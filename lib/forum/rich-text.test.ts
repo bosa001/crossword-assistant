@@ -97,4 +97,34 @@ describe("rich-text comment serialization", () => {
     expect(isRichCommentEmpty("   \n\n  ")).toBe(true);
     expect(isRichCommentEmpty("![img](https://example.com/a.png)")).toBe(false);
   });
+
+  it("round-trips forum attachment paths and safe raster data URLs while ignoring base64 runs in spam detection", async () => {
+    const attachmentInput =
+      "Look at this clue: ![Clue scan](/api/forum/attachments/view?path=user-123/12345678-1234-1234-1234-1234567890ab.png)";
+    const attachmentDoc = markdownToTiptapDoc(attachmentInput);
+    expect(tiptapDocToMarkdown(attachmentDoc)).toBe(attachmentInput);
+    expect(tokenizeSafeComment(attachmentInput)).toContainEqual({
+      type: "image",
+      alt: "Clue scan",
+      url: "/api/forum/attachments/view?path=user-123/12345678-1234-1234-1234-1234567890ab.png",
+    });
+
+    const dataInput =
+      "Pasted screenshot ![screenshot](data:image/webp;base64,AAAAAAAAAAAAAAAAAAAA)";
+    const dataDoc = markdownToTiptapDoc(dataInput);
+    expect(tiptapDocToMarkdown(dataDoc)).toBe(dataInput);
+    expect(tokenizeSafeComment(dataInput)).toContainEqual({
+      type: "image",
+      alt: "screenshot",
+      url: "data:image/webp;base64,AAAAAAAAAAAAAAAAAAAA",
+    });
+
+    const { detectForumSpam } = await import("./rate-limit");
+    expect(
+      detectForumSpam({
+        content: dataInput,
+        userId: "user-123",
+      })
+    ).toEqual({ ok: true });
+  });
 });

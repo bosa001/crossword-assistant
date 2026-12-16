@@ -61,6 +61,11 @@ export type ServerAuthErrorCode =
   | "email_taken"
   | "nickname_taken"
   | "account_deleted"
+  | "email_not_confirmed"
+  | "profile_missing"
+  | "supabase_not_configured"
+  | "auth_service_unavailable"
+  | "forbidden_origin"
   | "rate_limited"
   | "unauthorized";
 

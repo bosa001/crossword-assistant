@@ -335,20 +335,68 @@ export function slugifyCategory(input: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+export function normalizeForumCategory(cat: ForumCategory): ForumCategory {
+  const cleanLang =
+    typeof cat.languageCode === "string" && cat.languageCode.trim()
+      ? cat.languageCode.trim().toLowerCase()
+      : "en";
+  return {
+    ...cat,
+    languageCode: cleanLang,
+    ...(typeof cat.sortOrder === "number" && Number.isFinite(cat.sortOrder)
+      ? { sortOrder: Math.round(cat.sortOrder) }
+      : {}),
+  };
+}
+
+export function syncForumCategoriesInState(
+  state: ForumStoreState,
+  nextCategories: ForumCategory[]
+): ForumStoreState {
+  if (!Array.isArray(nextCategories) || nextCategories.length === 0) {
+    return state;
+  }
+  const normalized = nextCategories.map(normalizeForumCategory);
+  if (normalized.length === state.categories.length) {
+    const identical = normalized.every((cat, idx) => {
+      const prev = state.categories[idx];
+      if (!prev) return false;
+      return (
+        prev.id === cat.id &&
+        prev.slug === cat.slug &&
+        (prev.languageCode || "en").toLowerCase() === cat.languageCode &&
+        prev.nameEn === cat.nameEn &&
+        prev.nameSl === cat.nameSl &&
+        prev.descriptionEn === cat.descriptionEn &&
+        prev.descriptionSl === cat.descriptionSl &&
+        (prev.sortOrder ?? undefined) === (cat.sortOrder ?? undefined)
+      );
+    });
+    if (identical) return state;
+  }
+  return {
+    ...state,
+    categories: normalized,
+  };
+}
+
 export function upsertForumCategoryInState(
   state: ForumStoreState,
   input: {
     id?: number;
     slug: string;
+    languageCode?: string;
     nameEn: string;
     nameSl: string;
     descriptionEn: string;
     descriptionSl: string;
+    sortOrder?: number;
   }
 ): {
   state: ForumStoreState;
   error?:
     | "invalid_fields"
+    | "invalid_language"
     | "too_long"
     | "unsafe_input"
     | "invalid_slug"
@@ -357,6 +405,7 @@ export function upsertForumCategoryInState(
   const check = validateCategoryInput(
     {
       slug: input.slug,
+      languageCode: input.languageCode,
       nameEn: input.nameEn,
       nameSl: input.nameSl,
       descriptionEn: input.descriptionEn,
@@ -371,9 +420,13 @@ export function upsertForumCategoryInState(
     if (check.errorCode === "too_long") {
       return { state, error: "too_long" };
     }
+    if (check.errorCode === "invalid_language") {
+      return { state, error: "invalid_language" };
+    }
     return { state, error: "invalid_fields" };
   }
 
+  const cleanLanguageCode = check.value.languageCode;
   const cleanNameEn = check.value.nameEn;
   const cleanNameSl = check.value.nameSl;
   const cleanDescEn = check.value.descriptionEn;
@@ -385,11 +438,19 @@ export function upsertForumCategoryInState(
   }
 
   const duplicate = state.categories.find(
-    (c) => c.slug.toLowerCase() === cleanSlug && c.id !== input.id
+    (c) =>
+      c.slug.toLowerCase() === cleanSlug &&
+      (c.languageCode || "en").trim().toLowerCase() === cleanLanguageCode &&
+      c.id !== input.id
   );
   if (duplicate) {
     return { state, error: "duplicate_slug" };
   }
+
+  const cleanSortOrder =
+    typeof input.sortOrder === "number" && Number.isFinite(input.sortOrder)
+      ? Math.round(input.sortOrder)
+      : undefined;
 
   if (input.id !== undefined) {
     return {
@@ -400,10 +461,14 @@ export function upsertForumCategoryInState(
             ? {
                 ...c,
                 slug: cleanSlug,
+                languageCode: cleanLanguageCode,
                 nameEn: cleanNameEn,
                 nameSl: cleanNameSl,
                 descriptionEn: cleanDescEn,
                 descriptionSl: cleanDescSl,
+                ...(cleanSortOrder !== undefined
+                  ? { sortOrder: cleanSortOrder }
+                  : {}),
               }
             : c
         ),
@@ -422,10 +487,12 @@ export function upsertForumCategoryInState(
         {
           id: nextId,
           slug: cleanSlug,
+          languageCode: cleanLanguageCode,
           nameEn: cleanNameEn,
           nameSl: cleanNameSl,
           descriptionEn: cleanDescEn,
           descriptionSl: cleanDescSl,
+          sortOrder: cleanSortOrder ?? nextId,
         },
       ],
     },
@@ -464,6 +531,7 @@ export function searchForumTopicsWithEngine(
   const result = defaultForumSearchEngine.search(filters, {
     topics: state.topics,
     posts: state.posts,
+    categories: state.categories,
     bookmarksByUser: state.bookmarksByUser,
     user: options.user ?? null,
     userGroups: options.userGroups ?? [],
@@ -477,6 +545,8 @@ export function filterAndSortTopics(
   posts: ForumPost[],
   options: {
     categoryId?: number | "all";
+    languageCode?: string | "all";
+    categories?: ForumCategory[];
     query?: string;
     author?: string;
     dateFrom?: string;
@@ -491,6 +561,7 @@ export function filterAndSortTopics(
   const hits = defaultForumSearchEngine.search(
     {
       categoryId: options.categoryId ?? "all",
+      languageCode: options.languageCode ?? "all",
       query: options.query ?? "",
       author: options.author ?? "",
       dateFrom: options.dateFrom ?? "",
@@ -501,6 +572,7 @@ export function filterAndSortTopics(
     {
       topics,
       posts,
+      categories: options.categories,
       bookmarksByUser: options.bookmarksByUser,
       user: options.user ?? null,
       userGroups: options.userGroups ?? [],
@@ -1664,8 +1736,9 @@ export function resolvePostFlagInState(
   input: {
     flagId: number;
     moderator: UserProfile | null;
-    decision: "resolved" | "dismissed";
+    decision: "resolved" | "dismissed" | "open";
     deletePost?: boolean;
+    resolutionNote?: string;
     nowIso?: string;
   }
 ): { state: ForumStoreState; error?: "unauthorized" | "not_found" } {
@@ -1676,27 +1749,74 @@ export function resolvePostFlagInState(
   if (!flag) return { state, error: "not_found" };
 
   const nowIso = input.nowIso ?? new Date().toISOString();
+  const cleanNote = sanitizePlainOutput(input.resolutionNote ?? "", 300).trim();
   let nextPosts = state.posts;
   let nextTopics = state.topics;
   let nextLogs = state.moderationLogs ?? [];
 
-  if (input.decision === "resolved" && input.deletePost) {
-    nextPosts = state.posts.map((p) =>
-      p.id === flag.postId && !p.deletedAt ? { ...p, deletedAt: nowIso } : p
-    );
-    const remainingForTopic = nextPosts
-      .filter((p) => p.topicId === flag.topicId && !p.deletedAt)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    nextTopics = state.topics.map((t) =>
-      t.id === flag.topicId
+  if (input.decision === "open") {
+    nextLogs = appendModerationLog(nextLogs, {
+      action: "flag_post",
+      actorName: input.moderator.nickname,
+      actorId: input.moderator.id,
+      topicId: flag.topicId,
+      topicTitle: flag.topicTitle,
+      postId: flag.postId,
+      details: cleanNote
+        ? `Reopened report #${flag.id} (${flag.reason}): ${cleanNote}`
+        : `Reopened report #${flag.id} (${flag.reason}) for review`,
+      createdAt: nowIso,
+    });
+
+    const nextFlags = state.postFlags.map((f) =>
+      f.id === flag.id
         ? {
-            ...t,
-            postCount: remainingForTopic.length,
-            lastPostAt: remainingForTopic[0]?.createdAt ?? t.createdAt,
+            ...f,
+            status: "open" as const,
+            resolvedById: undefined,
+            resolvedByName: undefined,
+            resolvedAt: undefined,
+            resolutionNote: cleanNote || undefined,
           }
-        : t
+        : f
     );
+
+    return {
+      state: {
+        ...state,
+        postFlags: nextFlags,
+        moderationLogs: nextLogs,
+      },
+    };
   }
+
+  let deletedPostInAction = false;
+  if (input.decision === "resolved" && input.deletePost) {
+    const targetPost = state.posts.find((p) => p.id === flag.postId);
+    if (targetPost && !targetPost.deletedAt) {
+      deletedPostInAction = true;
+      nextPosts = state.posts.map((p) =>
+        p.id === flag.postId && !p.deletedAt ? { ...p, deletedAt: nowIso } : p
+      );
+      const remainingForTopic = nextPosts
+        .filter((p) => p.topicId === flag.topicId && !p.deletedAt)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      nextTopics = state.topics.map((t) =>
+        t.id === flag.topicId
+          ? {
+              ...t,
+              postCount: remainingForTopic.length,
+              lastPostAt: remainingForTopic[0]?.createdAt ?? t.createdAt,
+            }
+          : t
+      );
+    }
+  }
+
+  const baseDetail =
+    input.decision === "resolved" && deletedPostInAction
+      ? `Resolved report (${flag.reason}) and removed post by ${flag.postAuthorName}`
+      : `${input.decision === "resolved" ? "Resolved" : "Dismissed"} report (${flag.reason})`;
 
   nextLogs = appendModerationLog(nextLogs, {
     action: input.decision === "resolved" ? "resolve_flag" : "dismiss_flag",
@@ -1705,10 +1825,7 @@ export function resolvePostFlagInState(
     topicId: flag.topicId,
     topicTitle: flag.topicTitle,
     postId: flag.postId,
-    details:
-      input.decision === "resolved" && input.deletePost
-        ? `Resolved report (${flag.reason}) and removed post by ${flag.postAuthorName}`
-        : `${input.decision === "resolved" ? "Resolved" : "Dismissed"} report (${flag.reason})`,
+    details: cleanNote ? `${baseDetail} — ${cleanNote}` : baseDetail,
     createdAt: nowIso,
   });
 
@@ -1720,6 +1837,10 @@ export function resolvePostFlagInState(
           resolvedById: input.moderator!.id,
           resolvedByName: input.moderator!.nickname,
           resolvedAt: nowIso,
+          resolutionNote: cleanNote || undefined,
+          postDeletedByReport: deletedPostInAction
+            ? true
+            : f.postDeletedByReport,
         }
       : f
   );
@@ -1732,6 +1853,148 @@ export function resolvePostFlagInState(
       postFlags: nextFlags,
       moderationLogs: nextLogs,
     },
+  };
+}
+
+function isSameReporter(a: ForumPostFlag, b: ForumPostFlag): boolean {
+  if (a.reportedById && b.reportedById && a.reportedById === b.reportedById) {
+    return true;
+  }
+  const nickA = a.reportedByName.trim().toLowerCase();
+  const nickB = b.reportedByName.trim().toLowerCase();
+  return Boolean(nickA && nickB && nickA === nickB);
+}
+
+function isSameOpenOrNearDuplicateFlag(
+  a: ForumPostFlag,
+  b: ForumPostFlag
+): boolean {
+  if (a.id === b.id) return true;
+  if (a.postId !== b.postId || !isSameReporter(a, b)) return false;
+
+  // A user can only hold one open report per post.
+  if (a.status === "open" && b.status === "open") {
+    return true;
+  }
+
+  // Same submission mirrored across client and server clocks (2-minute window).
+  if (a.reason === b.reason && a.status === b.status) {
+    const tA = Date.parse(a.createdAt);
+    const tB = Date.parse(b.createdAt);
+    if (Number.isFinite(tA) && Number.isFinite(tB) && Math.abs(tA - tB) <= 120_000) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function deduplicatePostFlags(flags: ForumPostFlag[]): ForumPostFlag[] {
+  if (!Array.isArray(flags)) return [];
+  if (flags.length <= 1) return [...flags];
+  const deduped: ForumPostFlag[] = [];
+  for (const item of flags) {
+    const idx = deduped.findIndex((existing) =>
+      isSameOpenOrNearDuplicateFlag(existing, item)
+    );
+    if (idx === -1) {
+      deduped.push(item);
+      continue;
+    }
+    const existing = deduped[idx];
+    // Prefer canonical server ID (>= 8000) or resolved/most recent entry.
+    const itemScore =
+      (item.status !== "open" ? 4 : 0) +
+      (item.id >= 8000 ? 2 : 0) +
+      (item.createdAt > existing.createdAt ? 1 : 0);
+    const existingScore =
+      (existing.status !== "open" ? 4 : 0) +
+      (existing.id >= 8000 ? 2 : 0) +
+      (existing.createdAt >= item.createdAt ? 1 : 0);
+    if (itemScore > existingScore) {
+      deduped[idx] = {
+        ...existing,
+        ...item,
+        details: item.details ?? existing.details,
+        resolutionNote: item.resolutionNote ?? existing.resolutionNote,
+      };
+    }
+  }
+  return deduped;
+}
+
+export function mergeServerPostFlagsInState(
+  state: ForumStoreState,
+  serverFlags: ForumPostFlag[]
+): ForumStoreState {
+  if (!Array.isArray(serverFlags) || serverFlags.length === 0) {
+    return state;
+  }
+
+  let changed = false;
+  const merged = [...deduplicatePostFlags(state.postFlags)];
+  if (merged.length !== state.postFlags.length) {
+    changed = true;
+  }
+
+  for (const srv of serverFlags) {
+    const localIdx = merged.findIndex((f) =>
+      isSameOpenOrNearDuplicateFlag(f, srv)
+    );
+
+    if (localIdx === -1) {
+      const collidesId = merged.some((f) => f.id === srv.id);
+      const nextId = collidesId
+        ? Math.max(7000, ...merged.map((f) => f.id)) + 1
+        : srv.id;
+      merged.unshift({ ...srv, id: nextId });
+      changed = true;
+      continue;
+    }
+
+    const local = merged[localIdx];
+    const srvResolvedMs = srv.resolvedAt ? Date.parse(srv.resolvedAt) : 0;
+    const localResolvedMs = local.resolvedAt ? Date.parse(local.resolvedAt) : 0;
+    const shouldAdoptServerId =
+      srv.id >= 8000 &&
+      local.id < 8000 &&
+      !merged.some((other, i) => i !== localIdx && other.id === srv.id);
+    const shouldAdoptResolution =
+      local.status === "open" &&
+      srv.status !== "open" &&
+      srvResolvedMs >= localResolvedMs;
+
+    if (shouldAdoptServerId || shouldAdoptResolution) {
+      merged[localIdx] = {
+        ...local,
+        id: shouldAdoptServerId ? srv.id : local.id,
+        status: shouldAdoptResolution ? srv.status : local.status,
+        resolvedById: shouldAdoptResolution
+          ? srv.resolvedById
+          : local.resolvedById,
+        resolvedByName: shouldAdoptResolution
+          ? srv.resolvedByName
+          : local.resolvedByName,
+        resolvedAt: shouldAdoptResolution ? srv.resolvedAt : local.resolvedAt,
+        resolutionNote: shouldAdoptResolution
+          ? srv.resolutionNote
+          : local.resolutionNote,
+        postDeletedByReport:
+          (shouldAdoptResolution ? srv.postDeletedByReport : undefined) ??
+          local.postDeletedByReport,
+      };
+      changed = true;
+    }
+  }
+
+  if (!changed) return state;
+
+  const finalFlags = deduplicatePostFlags(merged).sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+  return {
+    ...state,
+    postFlags: finalFlags,
   };
 }
 
@@ -2245,7 +2508,7 @@ export function loadForumState(): ForumStoreState {
         return {
           categories:
             Array.isArray(parsed.categories) && parsed.categories.length > 0
-              ? parsed.categories
+              ? parsed.categories.map(normalizeForumCategory)
               : MOCK_FORUM_CATEGORIES,
           topics: parsed.topics,
           posts: parsed.posts,
@@ -2261,7 +2524,7 @@ export function loadForumState(): ForumStoreState {
           userBadges: computed ? computed.userBadges : existingBadges,
           userStats: computed ? computed.userStats : parsed.userStats!,
           postFlags: Array.isArray(parsed.postFlags)
-            ? parsed.postFlags
+            ? deduplicatePostFlags(parsed.postFlags)
             : MOCK_FORUM_DEFAULT_FLAGS,
           backgroundJobs: Array.isArray(parsed.backgroundJobs)
             ? parsed.backgroundJobs

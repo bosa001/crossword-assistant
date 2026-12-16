@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTrustedSameOriginRequest } from "@/lib/auth/serverAuth";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import {
   mapSupabaseProfileToUserProfile,
@@ -9,6 +10,18 @@ import {
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function GET() {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      {
+        authenticated: false,
+        user: null,
+        hasPassword: false,
+        supabaseConfigured: false,
+      },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
+  }
+
   try {
     const supabase = await createClient();
     const {
@@ -58,8 +71,11 @@ export async function DELETE(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
     return NextResponse.json(
       { ok: false, error: "forbidden_origin" },
-      { status: 403, headers: NO_STORE_HEADERS }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
+  }
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ ok: true }, { status: 200, headers: NO_STORE_HEADERS });
   }
   const supabase = await createClient();
   await supabase.auth.signOut();

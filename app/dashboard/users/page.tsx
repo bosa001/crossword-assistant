@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -26,11 +26,8 @@ import {
   ensureUserInManagedList,
   formatSubmissionDateTooltip,
   isManagedUserDeleted,
-  restoreUserInList,
   saveManagedUsers,
-  softDeleteUserInList,
 } from "@/lib/dashboard/store";
-import { useManagedUsersStore } from "@/lib/dashboard/useManagedUsersStore";
 import {
   loadForumState,
   removeUserFromPrivateTopicsInState,
@@ -45,30 +42,143 @@ import type {
 
 type UserStatusFilter = "active" | "deleted" | "all";
 
+interface AdminUsersApiResponse {
+  ok?: boolean;
+  users?: ManagedUserRecord[];
+  user?: ManagedUserRecord | null;
+  error?: string;
+  detail?: string;
+}
+
 function UsersContent() {
   const { user, updateMockRoles } = useAuth();
   const { locale, t } = useI18n();
-  const storedUsers = useManagedUsersStore();
 
-  const users = useMemo(
-    () => (user ? ensureUserInManagedList(storedUsers, user) : storedUsers),
-    [storedUsers, user]
-  );
+  const [remoteUsers, setRemoteUsers] = useState<ManagedUserRecord[]>([]);
+  const [hasLoaded, setHasLoaded] = useState<boolean>(false);
+  const [isMutating, setIsMutating] = useState<boolean>(false);
 
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>("active");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(8);
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const [editingUser, setEditingUser] = useState<ManagedUserRecord | null>(null);
   const [editPlan, setEditPlan] = useState<PlanTier>("free");
   const [editForumRole, setEditForumRole] = useState<ForumRole>("user");
   const [editDictRole, setEditDictRole] = useState<DictionaryRole>("user");
   const [editSuperadmin, setEditSuperadmin] = useState<boolean>(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const [deletingUser, setDeletingUser] = useState<ManagedUserRecord | null>(
     null
+  );
+
+  const mapApiError = useCallback(
+    (code?: string, detail?: string): string => {
+      switch (code) {
+        case "self_superadmin_required":
+          return t.dashboard.users.errSelfSuperadmin;
+        case "last_superadmin":
+          return t.dashboard.users.errLastSuperadmin;
+        case "self_delete":
+          return t.dashboard.users.selfDeleteDisabled;
+        case "rls_denied":
+          return detail
+            ? `${t.dashboard.users.errRlsDenied} (${detail})`
+            : t.dashboard.users.errRlsDenied;
+        case "schema_mismatch":
+          return detail
+            ? `${t.dashboard.users.errSchemaMismatch} (${detail})`
+            : t.dashboard.users.errSchemaMismatch;
+        case "invalid_input":
+          return detail
+            ? `${t.dashboard.users.errInvalidInput} (${detail})`
+            : t.dashboard.users.errInvalidInput;
+        case "not_found":
+          return t.dashboard.users.errNotFound;
+        case "forbidden_origin":
+          return `${t.dashboard.users.errDatabase} (forbidden_origin)`;
+        case "unauthorized":
+        case "superadmin_required":
+          return t.dashboard.users.accessDeniedDesc;
+        case "supabase_not_configured":
+          return t.auth.validation.supabaseNotConfigured;
+        default:
+          return detail
+            ? `${t.dashboard.users.errDatabase} (${detail})`
+            : t.dashboard.users.errDatabase;
+      }
+    },
+    [t]
+  );
+
+  const syncUsersList = useCallback(
+    (nextList: ManagedUserRecord[]) => {
+      const synced = user
+        ? ensureUserInManagedList(nextList, user)
+        : nextList;
+      setRemoteUsers(synced);
+      saveManagedUsers(synced);
+    },
+    [user]
+  );
+
+  useEffect(() => {
+    if (!user?.isSuperadmin) return;
+    let active = true;
+
+    fetch("/api/admin/users", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const contentType = res.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/json")) {
+          return {
+            ok: false,
+            error: "database_error",
+            detail: `get_http_${res.status}`,
+          } as AdminUsersApiResponse;
+        }
+        return (await res.json()) as AdminUsersApiResponse;
+      })
+      .then((data) => {
+        if (!active) return;
+        if (!data.ok || !Array.isArray(data.users)) {
+          setError(mapApiError(data.error, data.detail));
+          return;
+        }
+        setError(null);
+        setRemoteUsers(data.users);
+        saveManagedUsers(data.users);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const detail =
+          err instanceof Error && err.name ? `get_${err.name}` : "get_network";
+        setError(mapApiError("database_error", detail));
+      })
+      .finally(() => {
+        if (active) setHasLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.isSuperadmin, mapApiError]);
+
+  const users = useMemo(
+    () =>
+      remoteUsers.length > 0
+        ? remoteUsers
+        : user && hasLoaded
+          ? ensureUserInManagedList([], user)
+          : [],
+    [remoteUsers, user, hasLoaded]
   );
 
   const counts = useMemo(() => {
@@ -113,6 +223,7 @@ function UsersContent() {
     );
   }
 
+  const isLoading = !hasLoaded;
   const totalResults = filteredUsers.length;
   const totalPages = Math.max(1, Math.ceil(totalResults / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -121,88 +232,207 @@ function UsersContent() {
     safePage * pageSize
   );
 
-  const persistUsers = (next: ManagedUserRecord[]) => {
-    saveManagedUsers(next);
-  };
-
   const openEditModal = (row: ManagedUserRecord) => {
     setEditingUser(row);
     setEditPlan(row.planTier);
     setEditForumRole(row.forumRole);
     setEditDictRole(row.dictionaryRole);
     setEditSuperadmin(row.isSuperadmin);
+    setModalError(null);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const editingIsSelf = Boolean(
+    editingUser &&
+      (editingUser.id === user.id ||
+        editingUser.email.toLowerCase() === user.email.toLowerCase())
+  );
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || isMutating) return;
 
-    const updated = users.map((u) =>
-      u.id === editingUser.id
-        ? {
-            ...u,
-            planTier: editPlan,
-            forumRole: editForumRole,
-            dictionaryRole: editDictRole,
-            isSuperadmin: editSuperadmin,
-          }
-        : u
-    );
-    persistUsers(updated);
+    setModalError(null);
+    setError(null);
+    setIsMutating(true);
 
-    if (
-      editingUser.id === user.id ||
-      editingUser.email.toLowerCase() === user.email.toLowerCase()
-    ) {
-      updateMockRoles({
-        planTier: editPlan,
-        forumRole: editForumRole,
-        dictionaryRole: editDictRole,
-        isSuperadmin: editSuperadmin,
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          userId: editingUser.id,
+          action: "update",
+          planTier: editPlan,
+          forumRole: editForumRole,
+          dictionaryRole: editDictRole,
+          isSuperadmin: editSuperadmin,
+        }),
       });
-    }
 
-    setEditingUser(null);
+      const contentType = res.headers.get("content-type") ?? "";
+      const data = contentType.includes("application/json")
+        ? ((await res.json()) as AdminUsersApiResponse)
+        : ({
+            ok: false,
+            error: "database_error",
+            detail: `http_${res.status}`,
+          } as AdminUsersApiResponse);
+
+      if (!res.ok || !data.ok || !Array.isArray(data.users)) {
+        setModalError(mapApiError(data.error, data.detail ?? `http_${res.status}`));
+        return;
+      }
+
+      setRemoteUsers(data.users);
+      saveManagedUsers(data.users);
+
+      const savedRow =
+        data.user ??
+        data.users.find((u) => u.id === editingUser.id) ??
+        null;
+
+      if (editingIsSelf && savedRow) {
+        updateMockRoles({
+          planTier: savedRow.planTier,
+          forumRole: savedRow.forumRole,
+          dictionaryRole: savedRow.dictionaryRole,
+          isSuperadmin: savedRow.isSuperadmin,
+        });
+      } else if (editingIsSelf) {
+        updateMockRoles({
+          planTier: editPlan,
+          forumRole: editForumRole,
+          dictionaryRole: editDictRole,
+          isSuperadmin: editSuperadmin,
+        });
+      }
+
+      setNotice(
+        t.dashboard.users.noticeUpdated.replace("{name}", editingUser.nickname)
+      );
+      setEditingUser(null);
+    } catch (err: unknown) {
+      const detail =
+        err instanceof Error && err.name ? `client_${err.name}` : "client_error";
+      setModalError(mapApiError("database_error", detail));
+    } finally {
+      setIsMutating(false);
+    }
   };
 
-  const handleConfirmSoftDelete = () => {
-    if (!deletingUser) return;
+  const handleConfirmSoftDelete = async () => {
+    if (!deletingUser || isMutating) return;
 
-    const res = softDeleteUserInList(users, deletingUser.id, user);
-    if (res.error) {
+    setError(null);
+    setIsMutating(true);
+
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          userId: deletingUser.id,
+          action: "soft_delete",
+        }),
+      });
+
+      const contentType = res.headers.get("content-type") ?? "";
+      const data = contentType.includes("application/json")
+        ? ((await res.json()) as AdminUsersApiResponse)
+        : ({
+            ok: false,
+            error: "database_error",
+            detail: `http_${res.status}`,
+          } as AdminUsersApiResponse);
+
+      if (!res.ok || !data.ok || !Array.isArray(data.users)) {
+        setError(mapApiError(data.error, data.detail ?? `http_${res.status}`));
+        setDeletingUser(null);
+        return;
+      }
+
+      syncUsersList(data.users);
+
+      const groupResult = removeMemberFromAllGroups(loadUserGroups(), {
+        id: deletingUser.id,
+        nickname: deletingUser.nickname,
+      });
+      if (groupResult.changed) {
+        saveUserGroups(groupResult.groups);
+      }
+
+      const forumResult = removeUserFromPrivateTopicsInState(loadForumState(), {
+        id: deletingUser.id,
+        nickname: deletingUser.nickname,
+      });
+      if (forumResult.changed) {
+        saveForumState(forumResult.state);
+      }
+
+      setNotice(
+        t.dashboard.users.noticeDeleted.replace("{name}", deletingUser.nickname)
+      );
       setDeletingUser(null);
-      return;
+    } catch (err: unknown) {
+      const detail =
+        err instanceof Error && err.name ? `client_${err.name}` : "client_error";
+      setError(mapApiError("database_error", detail));
+      setDeletingUser(null);
+    } finally {
+      setIsMutating(false);
     }
-
-    persistUsers(res.users);
-
-    const groupResult = removeMemberFromAllGroups(loadUserGroups(), {
-      id: deletingUser.id,
-      nickname: deletingUser.nickname,
-    });
-    if (groupResult.changed) {
-      saveUserGroups(groupResult.groups);
-    }
-
-    const forumResult = removeUserFromPrivateTopicsInState(loadForumState(), {
-      id: deletingUser.id,
-      nickname: deletingUser.nickname,
-    });
-    if (forumResult.changed) {
-      saveForumState(forumResult.state);
-    }
-
-    setNotice(
-      t.dashboard.users.noticeDeleted.replace("{name}", deletingUser.nickname)
-    );
-    setDeletingUser(null);
   };
 
-  const handleRestoreUser = (row: ManagedUserRecord) => {
-    const res = restoreUserInList(users, row.id);
-    if (res.error) return;
-    persistUsers(res.users);
-    setNotice(t.dashboard.users.noticeRestored.replace("{name}", row.nickname));
+  const handleRestoreUser = async (row: ManagedUserRecord) => {
+    if (isMutating) return;
+    setError(null);
+    setIsMutating(true);
+
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          userId: row.id,
+          action: "restore",
+        }),
+      });
+
+      const contentType = res.headers.get("content-type") ?? "";
+      const data = contentType.includes("application/json")
+        ? ((await res.json()) as AdminUsersApiResponse)
+        : ({
+            ok: false,
+            error: "database_error",
+            detail: `http_${res.status}`,
+          } as AdminUsersApiResponse);
+
+      if (!res.ok || !data.ok || !Array.isArray(data.users)) {
+        setError(mapApiError(data.error, data.detail ?? `http_${res.status}`));
+        return;
+      }
+
+      syncUsersList(data.users);
+      setNotice(t.dashboard.users.noticeRestored.replace("{name}", row.nickname));
+    } catch (err: unknown) {
+      const detail =
+        err instanceof Error && err.name ? `client_${err.name}` : "client_error";
+      setError(mapApiError("database_error", detail));
+    } finally {
+      setIsMutating(false);
+    }
   };
 
   const fromIdx = totalResults === 0 ? 0 : (safePage - 1) * pageSize + 1;
@@ -268,6 +498,23 @@ function UsersContent() {
         </div>
       </div>
 
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs sm:text-sm font-medium text-red-700 dark:text-red-300"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label={t.dashboard.users.cancel}
+            className="inline-flex size-12 sm:size-auto items-center justify-center opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+
       {notice && (
         <div
           role="status"
@@ -285,7 +532,11 @@ function UsersContent() {
         </div>
       )}
 
-      {totalResults === 0 ? (
+      {isLoading ? (
+        <div className="rounded-2xl border border-primary/20 bg-surface-light dark:bg-surface-dark p-10 text-center text-sm text-ink-light/65 dark:text-ink-dark/65">
+          {t.dashboard.users.loadingUsers}
+        </div>
+      ) : totalResults === 0 ? (
         <div className="rounded-2xl border border-dashed border-primary/30 bg-surface-light dark:bg-surface-dark p-10 text-center text-sm text-ink-light/65 dark:text-ink-dark/65 space-y-3">
           <p>
             {statusFilter === "deleted" && !searchQuery.trim()
@@ -388,10 +639,11 @@ function UsersContent() {
                           {rowDeleted ? (
                             <button
                               type="button"
+                              disabled={isMutating}
                               onClick={() => handleRestoreUser(row)}
                               title={t.dashboard.users.restoreUser}
                               aria-label={`${t.dashboard.users.restoreUser} ${row.nickname}`}
-                              className="inline-flex h-12 sm:h-8 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 sm:px-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 cursor-pointer whitespace-nowrap"
+                              className="inline-flex h-12 sm:h-8 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 sm:px-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                             >
                               <RotateCcw className="size-3.5" />
                               <span>{t.dashboard.users.restoreUser}</span>
@@ -400,17 +652,18 @@ function UsersContent() {
                             <>
                               <button
                                 type="button"
+                                disabled={isMutating}
                                 onClick={() => openEditModal(row)}
                                 title={t.dashboard.manageDictionary.edit}
                                 aria-label={`Edit ${row.nickname}`}
-                                className="inline-flex size-12 sm:size-8 items-center justify-center rounded-lg text-amber-700 dark:text-primary hover:bg-primary/15 cursor-pointer"
+                                className="inline-flex size-12 sm:size-8 items-center justify-center rounded-lg text-amber-700 dark:text-primary hover:bg-primary/15 disabled:opacity-50 cursor-pointer"
                               >
                                 <Pencil className="size-4" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeletingUser(row)}
-                                disabled={isSelf}
+                                disabled={isSelf || isMutating}
                                 title={
                                   isSelf
                                     ? t.dashboard.users.selfDeleteDisabled
@@ -470,7 +723,9 @@ function UsersContent() {
       {/* Edit User Permissions Modal */}
       <ResponsiveDialog
         open={Boolean(editingUser)}
-        onClose={() => setEditingUser(null)}
+        onClose={() => {
+          if (!isMutating) setEditingUser(null);
+        }}
         ariaLabelledBy="edit-user-modal-title"
         maxWidthClassName="sm:max-w-md"
       >
@@ -485,6 +740,7 @@ function UsersContent() {
               </h2>
               <button
                 type="button"
+                disabled={isMutating}
                 onClick={() => setEditingUser(null)}
                 aria-label="Close"
                 className="inline-flex size-11 sm:size-9 items-center justify-center rounded-xl hover:bg-primary/15 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
@@ -497,6 +753,15 @@ function UsersContent() {
               {editingUser.nickname} · {editingUser.email}
             </p>
 
+            {modalError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:text-red-300"
+              >
+                {modalError}
+              </div>
+            )}
+
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold mb-1">
@@ -504,6 +769,7 @@ function UsersContent() {
                 </label>
                 <select
                   value={editPlan}
+                  disabled={isMutating}
                   onChange={(e) => setEditPlan(e.target.value as PlanTier)}
                   className="w-full h-12 sm:h-11 rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/60"
                 >
@@ -518,6 +784,7 @@ function UsersContent() {
                 </label>
                 <select
                   value={editForumRole}
+                  disabled={isMutating}
                   onChange={(e) => setEditForumRole(e.target.value as ForumRole)}
                   className="w-full h-12 sm:h-11 rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/60"
                 >
@@ -533,6 +800,7 @@ function UsersContent() {
                 </label>
                 <select
                   value={editDictRole}
+                  disabled={isMutating}
                   onChange={(e) =>
                     setEditDictRole(e.target.value as DictionaryRole)
                   }
@@ -544,29 +812,47 @@ function UsersContent() {
                 </select>
               </div>
 
-              <label className="flex h-12 sm:h-11 items-center gap-2.5 rounded-xl border border-primary/20 bg-bg-light dark:bg-bg-dark px-3.5 text-sm font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editSuperadmin}
-                  onChange={(e) => setEditSuperadmin(e.target.checked)}
-                  className="size-5 sm:size-4 rounded border-primary/40 text-primary focus:ring-primary"
-                />
-                <span>{t.dashboard.settings.superadminAccess}</span>
-              </label>
+              <div className="space-y-1">
+                <label
+                  className={`flex h-12 sm:h-11 items-center gap-2.5 rounded-xl border border-primary/20 bg-bg-light dark:bg-bg-dark px-3.5 text-sm font-semibold ${
+                    editingIsSelf
+                      ? "opacity-75 cursor-not-allowed"
+                      : "cursor-pointer"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={editSuperadmin}
+                    disabled={isMutating || editingIsSelf}
+                    onChange={(e) => setEditSuperadmin(e.target.checked)}
+                    className="size-5 sm:size-4 rounded border-primary/40 text-primary focus:ring-primary disabled:cursor-not-allowed"
+                  />
+                  <span>{t.dashboard.settings.superadminAccess}</span>
+                </label>
+                {editingIsSelf && (
+                  <p className="text-[11px] text-ink-light/60 dark:text-ink-dark/60 px-1">
+                    {t.dashboard.users.selfSuperadminHint}
+                  </p>
+                )}
+              </div>
 
               <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-2">
                 <button
                   type="button"
+                  disabled={isMutating}
                   onClick={() => setEditingUser(null)}
-                  className="h-12 sm:h-11 w-full sm:w-auto rounded-xl border border-primary/30 px-4 text-sm font-bold cursor-pointer"
+                  className="h-12 sm:h-11 w-full sm:w-auto rounded-xl border border-primary/30 px-4 text-sm font-bold cursor-pointer disabled:opacity-50"
                 >
                   {t.dashboard.users.cancel}
                 </button>
                 <button
                   type="submit"
-                  className="h-12 sm:h-11 w-full sm:w-auto rounded-xl bg-primary hover:bg-primary-hover px-5 text-sm font-bold text-primary-foreground shadow-sm cursor-pointer"
+                  disabled={isMutating}
+                  className="h-12 sm:h-11 w-full sm:w-auto rounded-xl bg-primary hover:bg-primary-hover px-5 text-sm font-bold text-primary-foreground shadow-sm cursor-pointer disabled:opacity-60"
                 >
-                  {t.dashboard.users.saveUser}
+                  {isMutating
+                    ? t.dashboard.users.savingUser
+                    : t.dashboard.users.saveUser}
                 </button>
               </div>
             </form>
@@ -577,7 +863,9 @@ function UsersContent() {
       {/* Soft Delete Confirmation Modal */}
       <ResponsiveDialog
         open={Boolean(deletingUser)}
-        onClose={() => setDeletingUser(null)}
+        onClose={() => {
+          if (!isMutating) setDeletingUser(null);
+        }}
         ariaLabelledBy="soft-delete-user-title"
         maxWidthClassName="sm:max-w-md"
         surfaceClassName="border-red-500/35"
@@ -598,6 +886,7 @@ function UsersContent() {
               </div>
               <button
                 type="button"
+                disabled={isMutating}
                 onClick={() => setDeletingUser(null)}
                 aria-label={t.dashboard.users.cancel}
                 className="inline-flex size-11 sm:size-9 items-center justify-center rounded-xl hover:bg-primary/15 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
@@ -616,17 +905,21 @@ function UsersContent() {
             <div className="mt-5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
               <button
                 type="button"
+                disabled={isMutating}
                 onClick={() => setDeletingUser(null)}
-                className="inline-flex h-12 sm:h-10 w-full sm:w-auto items-center justify-center rounded-xl border border-primary/30 px-4 text-sm font-bold text-ink-light dark:text-ink-dark hover:border-primary cursor-pointer whitespace-nowrap"
+                className="inline-flex h-12 sm:h-10 w-full sm:w-auto items-center justify-center rounded-xl border border-primary/30 px-4 text-sm font-bold text-ink-light dark:text-ink-dark hover:border-primary cursor-pointer whitespace-nowrap disabled:opacity-50"
               >
                 {t.dashboard.users.cancel}
               </button>
               <button
                 type="button"
+                disabled={isMutating}
                 onClick={handleConfirmSoftDelete}
-                className="inline-flex h-12 sm:h-10 w-full sm:w-auto items-center justify-center rounded-xl bg-red-600 hover:bg-red-700 px-5 text-sm font-bold text-white shadow-sm cursor-pointer whitespace-nowrap"
+                className="inline-flex h-12 sm:h-10 w-full sm:w-auto items-center justify-center rounded-xl bg-red-600 hover:bg-red-700 px-5 text-sm font-bold text-white shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-60"
               >
-                {t.dashboard.users.confirmDeleteButton}
+                {isMutating
+                  ? t.dashboard.users.savingUser
+                  : t.dashboard.users.confirmDeleteButton}
               </button>
             </div>
           </>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Globe,
@@ -13,6 +13,7 @@ import { ResponsiveDialog } from "@/app/components/common/ResponsiveDialog";
 import { useI18n } from "@/app/components/providers/LanguageProvider";
 import { PrivateMembersPicker } from "@/app/components/forum/PrivateMembersPicker";
 import { RichCommentEditor } from "@/app/components/forum/RichCommentEditor";
+import { useDictionaryConfig } from "@/lib/config/useDictionaryConfig";
 import { resolvePrivateTopicParticipants } from "@/lib/dashboard/groups";
 import { isRichCommentEmpty } from "@/lib/forum/rich-text";
 import {
@@ -58,13 +59,64 @@ export function EditTopicModal({
   onSave,
 }: EditTopicModalProps) {
   const { locale, t } = useI18n();
+  const dictConfig = useDictionaryConfig();
 
+  const initialCategory =
+    categories.find((c) => c.id === topic.categoryId) ?? categories[0];
   const [title, setTitle] = useState(topic.title);
-  const [categoryId, setCategoryId] = useState<number>(
-    categories.some((c) => c.id === topic.categoryId)
-      ? topic.categoryId
-      : categories[0]?.id ?? topic.categoryId
+  const [topicLanguage, setTopicLanguage] = useState<string>(
+    () => (initialCategory?.languageCode || locale || "en").trim().toLowerCase()
   );
+  const [categoryId, setCategoryId] = useState<number>(
+    initialCategory?.id ?? topic.categoryId
+  );
+
+  const languageOptions = useMemo(() => {
+    const byCode = new Map<string, { code: string; label: string }>();
+    for (const lang of dictConfig.languages) {
+      if (!lang.isActive) continue;
+      const code = lang.code.trim().toLowerCase();
+      if (!code) continue;
+      byCode.set(code, { code, label: `${lang.name} (${code.toUpperCase()})` });
+    }
+    for (const cat of categories) {
+      const code = (cat.languageCode || "en").trim().toLowerCase();
+      if (!code || byCode.has(code)) continue;
+      const matched = dictConfig.languages.find(
+        (l) => l.code.trim().toLowerCase() === code
+      );
+      byCode.set(code, {
+        code,
+        label: matched
+          ? `${matched.name} (${code.toUpperCase()})`
+          : code.toUpperCase(),
+      });
+    }
+    return Array.from(byCode.values());
+  }, [dictConfig.languages, categories]);
+
+  const effectiveTopicLanguage = languageOptions.some(
+    (l) => l.code === topicLanguage
+  )
+    ? topicLanguage
+    : (languageOptions[0]?.code ?? "en");
+
+  const languageCategories = useMemo(
+    () =>
+      categories.filter(
+        (c) =>
+          (c.languageCode || "en").trim().toLowerCase() ===
+          effectiveTopicLanguage
+      ),
+    [categories, effectiveTopicLanguage]
+  );
+
+  const effectiveCategoryId = languageCategories.some(
+    (c) => c.id === categoryId
+  )
+    ? categoryId
+    : (languageCategories[0]?.id ?? 0);
+
   const [description, setDescription] = useState(topic.description);
   const [visibility, setVisibility] = useState<ForumTopicVisibility>(
     topic.visibility ?? "public"
@@ -86,12 +138,17 @@ export function EditTopicModal({
   );
   const [isPinned, setIsPinned] = useState(topic.isPinned);
   const [isLocked, setIsLocked] = useState(topic.isLocked);
+  const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || isRichCommentEmpty(description)) {
       setError(t.forum.validationRequired);
+      return;
+    }
+    if (effectiveCategoryId <= 0 || languageCategories.length === 0) {
+      setError(t.forum.noCategoriesForLanguage);
       return;
     }
 
@@ -133,7 +190,7 @@ export function EditTopicModal({
 
     onSave({
       title: validation.value.title,
-      categoryId,
+      categoryId: effectiveCategoryId,
       description: validation.value.description,
       visibility,
       allowedNicknames: resolved.allowedNicknames,
@@ -191,38 +248,86 @@ export function EditTopicModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5">
-                {t.forum.fieldTitle}
+          <div>
+            <label
+              htmlFor="edit-topic-title"
+              className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5"
+            >
+              {t.forum.fieldTitle}
+            </label>
+            <input
+              id="edit-topic-title"
+              type="text"
+              value={title}
+              maxLength={MAX_FORUM_TITLE_LENGTH + 20}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (error) setError("");
+              }}
+              placeholder={t.forum.fieldTitlePlaceholder}
+              className="h-12 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="edit-topic-language"
+                className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5"
+              >
+                {t.forum.filterLanguageLabel}
               </label>
-              <input
-                type="text"
-                value={title}
-                maxLength={MAX_FORUM_TITLE_LENGTH + 20}
+              <select
+                id="edit-topic-language"
+                aria-label={t.forum.filterLanguageLabel}
+                value={effectiveTopicLanguage}
                 onChange={(e) => {
-                  setTitle(e.target.value);
+                  const nextLang = e.target.value;
+                  setTopicLanguage(nextLang);
+                  const matching = categories.filter(
+                    (c) =>
+                      (c.languageCode || "en").trim().toLowerCase() === nextLang
+                  );
+                  setCategoryId(matching[0]?.id ?? 0);
                   if (error) setError("");
                 }}
-                placeholder={t.forum.fieldTitlePlaceholder}
-                className="h-12 sm:h-11 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
-              />
+                className="h-12 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm font-semibold text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
+              >
+                {languageOptions.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5">
+              <label
+                htmlFor="edit-topic-category"
+                className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5"
+              >
                 {t.forum.fieldCategory}
               </label>
               <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(Number(e.target.value))}
-                className="h-12 sm:h-11 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
+                id="edit-topic-category"
+                aria-label={t.forum.fieldCategory}
+                value={effectiveCategoryId || ""}
+                disabled={languageCategories.length === 0}
+                onChange={(e) => {
+                  setCategoryId(Number(e.target.value));
+                  if (error) setError("");
+                }}
+                className="h-12 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60 disabled:opacity-55"
               >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {locale === "sl" ? cat.nameSl : cat.nameEn}
-                  </option>
-                ))}
+                {languageCategories.length === 0 ? (
+                  <option value="">{t.forum.noCategoriesForLanguage}</option>
+                ) : (
+                  languageCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {locale === "sl" ? cat.nameSl : cat.nameEn}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>
@@ -313,6 +418,8 @@ export function EditTopicModal({
               mentionListLabel={t.forum.mentionListLabel}
               placeholder={t.forum.fieldDescriptionPlaceholder}
               minHeightClassName="min-h-[112px]"
+              topicId={topic.id}
+              onUploadStateChange={setIsUploading}
               labels={{
                 formatBold: t.forum.formatBold,
                 formatItalic: t.forum.formatItalic,
@@ -325,6 +432,17 @@ export function EditTopicModal({
                 cancel: t.forum.cancel,
                 invalidUrlHint: t.forum.invalidUrlHint,
                 mentionHint: t.forum.mentionHint,
+                uploadImageTab: t.forum.uploadImageTab,
+                imageUrlTab: t.forum.imageUrlTab,
+                chooseImageFile: t.forum.chooseImageFile,
+                uploadingImage: t.forum.uploadingImage,
+                dropImageHint: t.forum.dropImageHint,
+                imageTooManyError: t.forum.imageTooManyError,
+                imageInvalidTypeError: t.forum.imageInvalidTypeError,
+                imageTooLargeError: t.forum.imageTooLargeError,
+                imageUploadFailedError: t.forum.imageUploadFailedError,
+                imageAltPromptLabel: t.forum.imageAltPromptLabel,
+                removeImage: t.forum.removeImage,
               }}
             />
           </div>
@@ -365,7 +483,8 @@ export function EditTopicModal({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center justify-center rounded-xl h-12 sm:h-10 w-full sm:w-auto px-5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold shadow-sm cursor-pointer whitespace-nowrap"
+              disabled={isUploading}
+              className="inline-flex items-center justify-center rounded-xl h-12 sm:h-10 w-full sm:w-auto px-5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               {t.forum.saveTopicChanges}
             </button>

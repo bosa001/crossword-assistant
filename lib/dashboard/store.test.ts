@@ -19,6 +19,7 @@ import {
   findDeletedAccountMatch,
   findDuplicateWord,
   formatSubmissionDateTooltip,
+  getDuplicateMeaningItems,
   getUserDailySearchStorageKey,
   getVisibleSubmissions,
   isAuthorDeleted,
@@ -71,6 +72,22 @@ describe("dashboard store", () => {
     expect(match?.word).toBe("Serendipity");
     expect(match?.frequencyTier).toBe("high");
     expect(match?.meanings.length).toBeGreaterThanOrEqual(2);
+    expect(match?.meaningItems).toEqual(
+      match?.meanings.map((meaning) => ({
+        id: expect.any(Number),
+        meaning,
+      }))
+    );
+    expect(getDuplicateMeaningItems(match)).toEqual(match?.meaningItems);
+    expect(
+      getDuplicateMeaningItems({
+        existingWordId: 9,
+        word: "Test",
+        languageCode: "en",
+        frequencyTier: "low",
+        meanings: ["Legacy meaning"],
+      })
+    ).toEqual([{ meaning: "Legacy meaning" }]);
 
     const otherLang = findDuplicateWord(
       MOCK_WORDS,
@@ -269,7 +286,7 @@ describe("dashboard store", () => {
     ).toBeNull();
   });
 
-  it("applies bulk status updates only to targeted items that change status", () => {
+  it("applies bulk status updates only to pending items when approving or declining", () => {
     const res = applyBulkSubmissionStatus(
       MOCK_SUBMISSIONS,
       [1001, 1003, 1006],
@@ -279,6 +296,26 @@ describe("dashboard store", () => {
     expect(res.updatedCount).toBe(2);
     expect(res.submissions.find((s) => s.id === 1003)?.status).toBe("approved");
     expect(res.submissions.find((s) => s.id === 1006)?.status).toBe("approved");
+
+    // Approved cannot become declined, and declined cannot become approved
+    const declinedTarget = MOCK_SUBMISSIONS.find((s) => s.status === "declined");
+    const approvedTarget = MOCK_SUBMISSIONS.find((s) => s.status === "approved");
+    if (approvedTarget) {
+      const cannotDeclineApproved = applyBulkSubmissionStatus(
+        MOCK_SUBMISSIONS,
+        [approvedTarget.id],
+        "declined"
+      );
+      expect(cannotDeclineApproved.updatedCount).toBe(0);
+    }
+    if (declinedTarget) {
+      const cannotApproveDeclined = applyBulkSubmissionStatus(
+        MOCK_SUBMISSIONS,
+        [declinedTarget.id],
+        "approved"
+      );
+      expect(cannotApproveDeclined.updatedCount).toBe(0);
+    }
 
     const noOp = applyBulkSubmissionStatus(MOCK_SUBMISSIONS, [], "declined");
     expect(noOp.updatedCount).toBe(0);

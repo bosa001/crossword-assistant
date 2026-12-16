@@ -20,6 +20,7 @@ export interface Language {
   isActive: boolean;
   freqMedThreshold: number;
   freqHighThreshold: number;
+  fuzzyThreshold: number;
 }
 
 export interface DictionarySystemConfig {
@@ -33,6 +34,9 @@ export interface WordMeaning {
   wordId: number;
   meaning: string;
   status: SubmissionStatus;
+  createdById?: string;
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export interface WordEntry {
@@ -42,6 +46,9 @@ export interface WordEntry {
   languageCode: string;
   status: SubmissionStatus;
   rollingHits30d: number;
+  createdById?: string;
+  createdBy?: string;
+  createdAt?: string;
   meanings: WordMeaning[];
 }
 
@@ -83,6 +90,7 @@ export interface RecentForumPost {
 }
 
 export interface DictionaryPulseStats {
+  languageCode?: string;
   totalWords: number;
   wordsAdded30d: number;
   searches30d: number;
@@ -202,10 +210,12 @@ export type ForumBackgroundJobType =
 export interface ForumCategory {
   id: number;
   slug: string;
+  languageCode: string;
   nameEn: string;
   nameSl: string;
   descriptionEn: string;
   descriptionSl: string;
+  sortOrder?: number;
 }
 
 export interface ForumTopic {
@@ -305,6 +315,8 @@ export interface ForumPostFlag {
   resolvedById?: string;
   resolvedByName?: string;
   resolvedAt?: string;
+  resolutionNote?: string;
+  postDeletedByReport?: boolean;
   createdAt: string;
 }
 
@@ -320,6 +332,7 @@ export interface ForumBackgroundJob {
 export interface ForumSearchFilters {
   query?: string;
   categoryId?: number | "all";
+  languageCode?: string | "all";
   author?: string;
   dateFrom?: string;
   dateTo?: string;

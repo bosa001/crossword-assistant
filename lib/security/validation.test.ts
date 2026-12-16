@@ -7,8 +7,12 @@ import {
 import {
   detectInjectionAttempt,
   getSafeRedirectTarget,
+  hasActiveSearchFilters,
   isSafeAvatarSource,
+  isSafeForumAttachmentUrl,
+  isSafeForumImageUrl,
   isSafeHttpUrl,
+  isValidForumAttachmentStoragePath,
   MAX_FORUM_CONTENT_LENGTH,
   MAX_FORUM_TITLE_LENGTH,
   MAX_GROUP_NAME_LENGTH,
@@ -27,6 +31,7 @@ import {
   validateGroupInput,
   validateLanguageInput,
   validateNicknameInput,
+  validateRasterImageBuffer,
   validateSearchFiltersInput,
   validateSearchQueryInput,
 } from "./validation";
@@ -176,6 +181,18 @@ describe("search validation and ReDoS resistance", () => {
       ok: false,
       errorCode: "empty_query",
     });
+    expect(
+      validateSearchQueryInput("   ", "search", { allowEmpty: true })
+    ).toEqual({
+      ok: true,
+      value: "",
+    });
+    expect(
+      hasActiveSearchFilters({ excludeTerms: [] })
+    ).toBe(false);
+    expect(
+      hasActiveSearchFilters({ exactLength: 5, excludeTerms: [] })
+    ).toBe(true);
     expect(
       validateSearchQueryInput("a".repeat(MAX_SEARCH_QUERY_LENGTH + 1))
     ).toEqual({
@@ -328,6 +345,37 @@ describe("domain input validators", () => {
     ).toEqual({ ok: false, errorCode: "unsafe_input" });
 
     expect(
+      validateCategoryInput({
+        slug: "test-cat",
+        languageCode: "invalid!",
+        nameEn: "Name",
+        nameSl: "Ime",
+        descriptionEn: "Desc",
+        descriptionSl: "Opis",
+      })
+    ).toEqual({ ok: false, errorCode: "invalid_language" });
+
+    expect(
+      validateCategoryInput({
+        slug: "test-cat",
+        nameEn: "Name",
+        nameSl: "Ime",
+        descriptionEn: "Desc",
+        descriptionSl: "Opis",
+      })
+    ).toEqual({
+      ok: true,
+      value: {
+        slug: "test-cat",
+        languageCode: "en",
+        nameEn: "Name",
+        nameSl: "Ime",
+        descriptionEn: "Desc",
+        descriptionSl: "Opis",
+      },
+    });
+
+    expect(
       validateLanguageInput({
         code: "de",
         name: "German",
@@ -408,5 +456,60 @@ describe("security event monitoring buffer and deduplication", () => {
     const events = getRecentSecurityEvents();
     expect(events.length).toBe(50);
     expect(events[0]?.detail).toBe("unique-event-59");
+  });
+});
+
+describe("forum image attachment validation and magic headers", () => {
+  it("validates storage paths, attachment view URLs, raster data URLs, and binary signatures", () => {
+    expect(
+      isValidForumAttachmentStoragePath(
+        "user-abc/12345678-1234-1234-1234-1234567890ab.png"
+      )
+    ).toBe(true);
+    expect(isValidForumAttachmentStoragePath("../etc/passwd.png")).toBe(false);
+    expect(
+      isValidForumAttachmentStoragePath("user-abc/12345678-evil.svg")
+    ).toBe(false);
+
+    expect(
+      isSafeForumAttachmentUrl(
+        "/api/forum/attachments/view?path=user-abc/12345678-1234-1234-1234-1234567890ab.webp"
+      )
+    ).toBe(true);
+    expect(
+      isSafeForumAttachmentUrl(
+        "/api/forum/attachments/view?path=../secret.png&extra=1"
+      )
+    ).toBe(false);
+
+    expect(
+      isSafeForumImageUrl(
+        `data:image/png;base64,${"A".repeat(12000)}`
+      )
+    ).toBe(true);
+    expect(
+      isSafeForumImageUrl("data:image/svg+xml;base64,PHN2Zz4=")
+    ).toBe(false);
+
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    expect(validateRasterImageBuffer(pngBytes, "image/png").ok).toBe(true);
+
+    const disguisedHtml = new Uint8Array([0x3c, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x3e]);
+    expect(validateRasterImageBuffer(disguisedHtml, "image/png")).toEqual({
+      ok: false,
+      reason: "invalid_type",
+    });
+
+    const largeInlineComment = `Here is a screenshot ![shot](data:image/webp;base64,${"A".repeat(15000)})`;
+    expect(validateForumCommentInput(largeInlineComment).ok).toBe(true);
+
+    const tooManyImages = Array.from(
+      { length: 5 },
+      (_, idx) => `![img${idx}](https://example.com/${idx}.png)`
+    ).join(" ");
+    expect(validateForumCommentInput(tooManyImages)).toEqual({
+      ok: false,
+      errorCode: "too_long",
+    });
   });
 });

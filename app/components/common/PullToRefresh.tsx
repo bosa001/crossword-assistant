@@ -159,7 +159,7 @@ export function PullToRefresh({
           transform:
             pullDistance > 0 && !isRefreshing
               ? `translate3d(0, ${Math.min(24, Math.round(pullDistance * 0.2))}px, 0)`
-              : "translate3d(0, 0, 0)",
+              : undefined,
           transition:
             pullDistance === 0 || isRefreshing
               ? "transform 180ms cubic-bezier(0.16, 1, 0.3, 1)"

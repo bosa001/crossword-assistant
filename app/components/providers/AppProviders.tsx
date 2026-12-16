@@ -10,6 +10,7 @@ import {
   ServiceWorkerRegister,
 } from "@/app/components/pwa/PWAInstallPrompt";
 import { MobileBottomNav } from "@/app/components/layout/MobileBottomNav";
+import { CookieDisclaimer } from "@/app/components/common/CookieDisclaimer";
 import { GlobalLoadingBar } from "@/app/components/common/LoadingIndicators";
 import { LoadingProvider } from "@/lib/loading/LoadingContext";
 import { recordSecurityEvent } from "@/lib/security/monitoring";
@@ -46,6 +47,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             {children}
             <Suspense fallback={null}>
               <MobileBottomNav />
+              <CookieDisclaimer />
               <PWAInstallBanner />
               <OfflineIndicator />
             </Suspense>

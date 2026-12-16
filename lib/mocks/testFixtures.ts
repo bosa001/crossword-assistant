@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   DictionaryPulseStats,
   DictionarySubmission,
   ForumCategory,
@@ -23,6 +23,7 @@ export const MOCK_LANGUAGES: Language[] = [
     isActive: true,
     freqMedThreshold: 55,
     freqHighThreshold: 140,
+    fuzzyThreshold: 25,
   },
   {
     id: 2,
@@ -32,6 +33,7 @@ export const MOCK_LANGUAGES: Language[] = [
     isActive: true,
     freqMedThreshold: 40,
     freqHighThreshold: 110,
+    fuzzyThreshold: 25,
   },
 ];
 

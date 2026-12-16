@@ -1,4 +1,5 @@
 import type {
+  ForumCategory,
   ForumPost,
   ForumReactionType,
   ForumSearchFilters,
@@ -18,6 +19,7 @@ export const REACTION_TYPES: ForumReactionType[] = [
 export interface ForumSearchContext {
   topics: ForumTopic[];
   posts: ForumPost[];
+  categories?: ForumCategory[];
   bookmarksByUser?: Record<string, number[]>;
   user?: UserProfile | null;
   userGroups?: UserGroup[];
@@ -199,12 +201,29 @@ export function searchForumTopicsLocal(
   const {
     query = "",
     categoryId = "all",
+    languageCode = "all",
     author = "",
     dateFrom = "",
     dateTo = "",
     sort = "newest",
     bookmarkedOnly = false,
   } = filters;
+
+  const cleanLangFilter =
+    typeof languageCode === "string" && languageCode.trim().toLowerCase() !== "all"
+      ? languageCode.trim().toLowerCase()
+      : null;
+
+  const allowedCategoryIdsForLang =
+    cleanLangFilter && Array.isArray(context.categories) && context.categories.length > 0
+      ? new Set(
+          context.categories
+            .filter(
+              (c) => (c.languageCode || "en").trim().toLowerCase() === cleanLangFilter
+            )
+            .map((c) => c.id)
+        )
+      : null;
 
   const parsedQuery = tokenizeFtsQuery(query);
   const hasQuery =
@@ -242,6 +261,9 @@ export function searchForumTopicsLocal(
       continue;
     }
     if (categoryId !== "all" && topic.categoryId !== categoryId) {
+      continue;
+    }
+    if (allowedCategoryIdsForLang && !allowedCategoryIdsForLang.has(topic.categoryId)) {
       continue;
     }
 
@@ -398,6 +420,18 @@ export function buildPostgresForumSearchSql(
 
   if (filters.categoryId !== undefined && filters.categoryId !== "all") {
     conditions.push(`t.category_id = ${addParam(filters.categoryId)}`);
+  }
+
+  if (
+    typeof filters.languageCode === "string" &&
+    filters.languageCode.trim() &&
+    filters.languageCode.trim().toLowerCase() !== "all"
+  ) {
+    conditions.push(
+      `EXISTS (SELECT 1 FROM forum_categories c_lang WHERE c_lang.id = t.category_id AND LOWER(c_lang.language_code) = LOWER(${addParam(
+        filters.languageCode.trim()
+      )}))`
+    );
   }
 
   if (filters.author?.trim()) {

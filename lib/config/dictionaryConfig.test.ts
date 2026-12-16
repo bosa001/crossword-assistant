@@ -8,6 +8,7 @@ import {
   deleteLanguageInConfig,
   filterWordsByDictionaryConfig,
   getActiveLanguages,
+  resolveLocaleSyncedDictionaryLanguage,
   toggleLanguageActiveInConfig,
   updateRollingWindowInConfig,
   upsertLanguageInConfig,
@@ -168,5 +169,37 @@ describe("dictionaryConfig & search integration", () => {
     const remainingSubs = purgeSubmissionsForLanguage(MOCK_SUBMISSIONS, "sl");
     expect(remainingSubs.some((s) => s.languageCode === "sl")).toBe(false);
     expect(remainingSubs.length).toBeLessThanOrEqual(MOCK_SUBMISSIONS.length);
+  });
+
+  it("syncs dictionary language to website locale when active, and keeps current language otherwise", () => {
+    const languages = [
+      { code: "en" },
+      { code: "sl" },
+      { code: "de" },
+    ];
+
+    expect(
+      resolveLocaleSyncedDictionaryLanguage({
+        activeLanguages: languages,
+        currentLanguageCode: "de",
+        websiteLocale: "sl",
+      })
+    ).toBe("sl");
+
+    expect(
+      resolveLocaleSyncedDictionaryLanguage({
+        activeLanguages: [{ code: "en" }, { code: "de" }],
+        currentLanguageCode: "de",
+        websiteLocale: "sl",
+      })
+    ).toBe("de");
+
+    expect(
+      resolveLocaleSyncedDictionaryLanguage({
+        activeLanguages: [{ code: "en" }, { code: "de" }],
+        currentLanguageCode: "fr",
+        websiteLocale: "sl",
+      })
+    ).toBe("en");
   });
 });

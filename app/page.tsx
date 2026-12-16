@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Header } from "./components/layout/Header";
 import { Footer } from "./components/layout/Footer";
 import { RecentForumSidebar } from "./components/layout/RecentForumSidebar";
@@ -11,6 +11,9 @@ import { useI18n } from "./components/providers/LanguageProvider";
 
 export default function HomePage() {
   const { t } = useI18n();
+  const [searchLanguageCode, setSearchLanguageCode] = useState<
+    string | undefined
+  >(undefined);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -95,13 +98,13 @@ export default function HomePage() {
           </section>
 
           {/* Floating Demo Search + Word of the Day */}
-          <LandingDemoCard />
+          <LandingDemoCard onLanguageChange={setSearchLanguageCode} />
 
           {/* Features, Comparison, Testimonials, Pricing */}
           <LandingSections />
         </div>
 
-        <StatsAndAdSidebar />
+        <StatsAndAdSidebar searchLanguageCode={searchLanguageCode} />
       </main>
 
       <Footer />

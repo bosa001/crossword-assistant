@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart2,
   Bell,
   BookOpen,
+  Flag,
   FolderKanban,
   Languages,
   Lock,
@@ -23,20 +24,62 @@ import { useAuth } from "@/app/components/providers/AuthProvider";
 import { useI18n } from "@/app/components/providers/LanguageProvider";
 import { TableResultsSkeleton } from "@/app/components/common/Skeletons";
 import { UserAvatar } from "@/app/components/common/UserAvatar";
-import { getUnreadNotificationsCountForUser } from "@/lib/forum/store";
-import { useForumStore } from "@/lib/forum/useForumStore";
+import {
+  DASHBOARD_ROUTE_RELOAD_EVENT,
+  shouldTriggerDashboardRouteReload,
+  triggerDashboardRouteReload,
+} from "@/lib/dashboard/navigation";
+import {
+  getUnreadNotificationsCountForUser,
+  isForumModerator,
+} from "@/lib/forum/store";
+import {
+  refreshForumReportsFromServer,
+  useForumCategoriesSync,
+  useForumStore,
+} from "@/lib/forum/useForumStore";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { user, isHydrated } = useAuth();
   const { t } = useI18n();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [contentResetNonce, setContentResetNonce] = useState(0);
+  useForumCategoriesSync();
   const forumState = useForumStore();
   const unreadNotifCount = getUnreadNotificationsCountForUser(
     forumState,
     user?.id,
     user?.nickname
   );
+  const canModerateForum = isForumModerator(user);
+  const openReportsCount = canModerateForum
+    ? forumState.postFlags.filter((f) => f.status === "open").length
+    : 0;
+
+  useEffect(() => {
+    if (!canModerateForum) return;
+    void refreshForumReportsFromServer();
+  }, [canModerateForum]);
+
+  useEffect(() => {
+    const handleRouteReload = (event: Event) => {
+      const custom = event as CustomEvent<{ pathname?: string }>;
+      if (custom.detail?.pathname === pathname) {
+        setContentResetNonce((prev) => prev + 1);
+        if (typeof window !== "undefined") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+    };
+    window.addEventListener(DASHBOARD_ROUTE_RELOAD_EVENT, handleRouteReload);
+    return () => {
+      window.removeEventListener(
+        DASHBOARD_ROUTE_RELOAD_EVENT,
+        handleRouteReload
+      );
+    };
+  }, [pathname]);
 
   const navItems: Array<{
     href: string;
@@ -61,13 +104,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       href: "/dashboard/languages",
       label: t.dashboard.nav.languages,
       icon: Languages,
-      visible: user?.dictionaryRole === "admin",
+      visible: Boolean(user?.isSuperadmin),
     },
     {
       href: "/dashboard/forum-categories",
       label: t.dashboard.nav.forumCategories,
       icon: FolderKanban,
-      visible: user?.forumRole === "admin",
+      visible: Boolean(user?.isSuperadmin),
+    },
+    {
+      href: "/dashboard/reports",
+      label: t.dashboard.nav.reports,
+      icon: Flag,
+      visible: canModerateForum,
+      badge: openReportsCount,
     },
     {
       href: "/dashboard/users",
@@ -174,6 +224,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    onClick={() => {
+                      if (shouldTriggerDashboardRouteReload(pathname, item.href)) {
+                        triggerDashboardRouteReload(item.href);
+                      }
+                    }}
                     className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm transition-colors whitespace-nowrap ${
                       active
                         ? "bg-primary text-primary-foreground font-bold shadow-sm"
@@ -289,7 +344,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       <Link
                         key={item.href}
                         href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          if (
+                            shouldTriggerDashboardRouteReload(pathname, item.href)
+                          ) {
+                            triggerDashboardRouteReload(item.href);
+                          }
+                        }}
                         className={`flex min-h-12 items-center justify-between gap-3 rounded-xl px-4 text-sm transition-colors ${
                           active
                             ? "bg-primary text-primary-foreground font-bold shadow-xs"
@@ -320,7 +382,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Main Dashboard Content */}
-          <div className="min-w-0 flex-1 px-4 sm:px-6 lg:px-8 py-6">
+          <div
+            key={`${pathname}-${contentResetNonce}`}
+            className="min-w-0 flex-1 px-4 sm:px-6 lg:px-8 py-6"
+          >
             {children}
           </div>
         </main>

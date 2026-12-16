@@ -8,6 +8,7 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Flag,
   Globe,
   HeartHandshake,
@@ -67,7 +68,6 @@ import {
   MAX_SEARCH_QUERY_LENGTH,
   sanitizeTextInput,
 } from "@/lib/security/validation";
-import { MOCK_WORD_OF_THE_DAY } from "@/lib/mocks/data";
 import { useManagedUsersStore } from "@/lib/dashboard/useManagedUsersStore";
 import { BadgePill } from "@/app/components/forum/BadgePill";
 import { getCategoryAccent } from "@/lib/forum/categoryAccents";
@@ -90,7 +90,17 @@ import {
   updateTopicMetadataInState,
   type ForumMemberOption,
 } from "@/lib/forum/store";
-import { useForumStore } from "@/lib/forum/useForumStore";
+import {
+  useDictionaryConfig,
+} from "@/lib/config/useDictionaryConfig";
+import {
+  refreshForumCategoriesFromServer,
+  refreshForumReportsFromServer,
+  syncReportDecisionToServer,
+  useForumCategoriesSync,
+  useForumStore,
+} from "@/lib/forum/useForumStore";
+import type { UiLocale } from "@/lib/i18n/types";
 import type {
   ForumCategory,
   ForumModerationAction,
@@ -108,7 +118,9 @@ function ForumContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  useForumCategoriesSync();
   const forumState = useForumStore();
+  const dictConfig = useDictionaryConfig();
   const allUserGroups = useUserGroupsStore();
   const managedUsers = useManagedUsersStore();
   const deletedLookup = useMemo(
@@ -137,7 +149,65 @@ function ForumContent() {
   const categories = forumState.categories;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [selectedLanguage, setSelectedLanguage] = useState<string | "all">(() => locale);
+  const [lastSyncedLocale, setLastSyncedLocale] = useState<UiLocale>(locale);
   const [selectedCategory, setSelectedCategory] = useState<number | "all">("all");
+
+  const forumLanguageOptions = useMemo(() => {
+    const byCode = new Map<string, { code: string; label: string }>();
+    for (const lang of dictConfig.languages) {
+      if (!lang.isActive) continue;
+      const code = lang.code.trim().toLowerCase();
+      if (!code) continue;
+      byCode.set(code, {
+        code,
+        label: `${lang.name} (${code.toUpperCase()})`,
+      });
+    }
+    for (const cat of categories) {
+      const code = (cat.languageCode || "en").trim().toLowerCase();
+      if (!code || byCode.has(code)) continue;
+      const matched = dictConfig.languages.find(
+        (l) => l.code.trim().toLowerCase() === code
+      );
+      byCode.set(code, {
+        code,
+        label: matched
+          ? `${matched.name} (${code.toUpperCase()})`
+          : code.toUpperCase(),
+      });
+    }
+    return Array.from(byCode.values());
+  }, [dictConfig.languages, categories]);
+
+  if (locale !== lastSyncedLocale) {
+    setLastSyncedLocale(locale);
+    if (forumLanguageOptions.some((l) => l.code === locale)) {
+      setSelectedLanguage(locale);
+      if (selectedCategory !== "all") {
+        const currentCat = categories.find((c) => c.id === selectedCategory);
+        if (
+          currentCat &&
+          (currentCat.languageCode || "en").toLowerCase() !== locale
+        ) {
+          setSelectedCategory("all");
+        }
+      }
+    }
+  }
+
+  const effectiveSelectedLanguage =
+    selectedLanguage === "all" ||
+    forumLanguageOptions.some((l) => l.code === selectedLanguage)
+      ? selectedLanguage
+      : "all";
+
+  const filteredCategoryOptions = useMemo(() => {
+    if (effectiveSelectedLanguage === "all") return categories;
+    return categories.filter(
+      (c) => (c.languageCode || "en").trim().toLowerCase() === effectiveSelectedLanguage
+    );
+  }, [categories, effectiveSelectedLanguage]);
   const [searchInput, setSearchInput] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState("");
@@ -152,6 +222,7 @@ function ForumContent() {
   const [guestPromptOpen, setGuestPromptOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [newTopicLanguage, setNewTopicLanguage] = useState<string>(() => locale);
   const [newCategoryId, setNewCategoryId] = useState<number>(categories[0]?.id ?? 1);
   const [newDescription, setNewDescription] = useState("");
   const [newVisibility, setNewVisibility] = useState<ForumTopicVisibility>("public");
@@ -159,6 +230,29 @@ function ForumContent() {
   const [selectedNicknames, setSelectedNicknames] = useState<string[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [modalError, setModalError] = useState("");
+  const [isCreatingTopicUploading, setIsCreatingTopicUploading] = useState(false);
+
+  const effectiveNewTopicLanguage = forumLanguageOptions.some(
+    (l) => l.code === newTopicLanguage
+  )
+    ? newTopicLanguage
+    : (forumLanguageOptions[0]?.code ?? "en");
+
+  const newTopicCategoryOptions = useMemo(
+    () =>
+      categories.filter(
+        (c) =>
+          (c.languageCode || "en").trim().toLowerCase() ===
+          effectiveNewTopicLanguage
+      ),
+    [categories, effectiveNewTopicLanguage]
+  );
+
+  const effectiveNewCategoryId = newTopicCategoryOptions.some(
+    (c) => c.id === newCategoryId
+  )
+    ? newCategoryId
+    : (newTopicCategoryOptions[0]?.id ?? 0);
 
   const [showModerationLog, setShowModerationLog] = useState(false);
   const [showModerationQueue, setShowModerationQueue] = useState(false);
@@ -185,29 +279,27 @@ function ForumContent() {
       const escapeHtml = (str: string) =>
         str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+      const discussLangLower = rawDiscussLang.toLowerCase();
       const crosswordCat =
-        categories.find((c) => c.slug === "crossword")?.id ??
-        categories[0]?.id ??
-        1;
-      const isMockWotd =
-        Boolean(MOCK_WORD_OF_THE_DAY.word) &&
-        discussWord.toUpperCase() === MOCK_WORD_OF_THE_DAY.word.toUpperCase();
-      const meaningText = isMockWotd
-        ? locale === "sl"
-          ? MOCK_WORD_OF_THE_DAY.meaningSl
-          : MOCK_WORD_OF_THE_DAY.meaningEn
-        : "";
-      const langLabel =
-        rawDiscussLang ||
-        (isMockWotd
-          ? MOCK_WORD_OF_THE_DAY.languageCode.toUpperCase()
-          : locale.toUpperCase());
-      const starterText = meaningText
-        ? t.forum.discussWordStarter
-            .replace("{word}", discussWord)
-            .replace("{lang}", langLabel)
-            .replace("{meaning}", meaningText)
-        : "";
+        (discussLangLower
+          ? categories.find(
+              (c) =>
+                c.slug === "crossword" &&
+                (c.languageCode || "en").toLowerCase() === discussLangLower
+            ) ??
+            categories.find(
+              (c) => (c.languageCode || "en").toLowerCase() === discussLangLower
+            )
+          : undefined) ??
+        categories.find((c) => c.slug === "crossword") ??
+        categories[0];
+      const crosswordCatId = crosswordCat?.id ?? 1;
+      const langLabel = rawDiscussLang || locale.toUpperCase();
+      const starterText = t.forum.discussWordStarter
+        .replace("{word}", discussWord)
+        .replace("{lang}", langLabel)
+        .replace("{meaning}", "")
+        .replace(/\n{2,}$/, "");
       const safeParagraphs = starterText
         .split(/\n{2,}/)
         .filter(Boolean)
@@ -216,7 +308,10 @@ function ForumContent() {
 
       setModalError("");
       setNewTitle(t.forum.discussWordTitle.replace("{word}", discussWord));
-      setNewCategoryId(crosswordCat);
+      setNewTopicLanguage(
+        (crosswordCat?.languageCode || discussLangLower || locale).toLowerCase()
+      );
+      setNewCategoryId(crosswordCatId);
       setNewVisibility("public");
       setSelectedNicknames([]);
       setSelectedGroupIds([]);
@@ -241,6 +336,11 @@ function ForumContent() {
   }, [isHydrated, searchParams, router, pathname]);
 
   const canModerate = isForumModerator(user);
+
+  useEffect(() => {
+    if (!canModerate) return;
+    void refreshForumReportsFromServer();
+  }, [canModerate]);
   const favoriteIds = getUserFavoriteTopicIds(forumState, user?.id);
   const bookmarkedItems = useMemo(
     () => getBookmarkedPostsForUser(forumState, user, allUserGroups),
@@ -266,6 +366,7 @@ function ForumContent() {
         forumState,
         {
           categoryId: selectedCategory,
+          languageCode: effectiveSelectedLanguage,
           query: activeQuery,
           author: authorFilter,
           dateFrom,
@@ -281,6 +382,7 @@ function ForumContent() {
     [
       forumState,
       selectedCategory,
+      effectiveSelectedLanguage,
       activeQuery,
       authorFilter,
       dateFrom,
@@ -414,11 +516,29 @@ function ForumContent() {
     }
   };
 
+  const resolveDefaultNewTopicLanguage = () => {
+    if (selectedCategory !== "all") {
+      const cat = categories.find((c) => c.id === selectedCategory);
+      if (cat?.languageCode) return cat.languageCode.trim().toLowerCase();
+    }
+    if (effectiveSelectedLanguage !== "all") {
+      return effectiveSelectedLanguage;
+    }
+    if (forumLanguageOptions.some((l) => l.code === locale)) {
+      return locale;
+    }
+    return forumLanguageOptions[0]?.code ?? "en";
+  };
+
   const handleOpenNewTopic = () => {
     if (!user) {
       setGuestPromptOpen(true);
       return;
     }
+    const initLang = resolveDefaultNewTopicLanguage();
+    const matchingCats = categories.filter(
+      (c) => (c.languageCode || "en").trim().toLowerCase() === initLang
+    );
     setModalError("");
     setNewTitle("");
     setNewDescription("");
@@ -428,8 +548,12 @@ function ForumContent() {
     setAvailableMembers(
       getSelectableForumMembers(forumState, managedUsers, user)
     );
+    setNewTopicLanguage(initLang);
     setNewCategoryId(
-      selectedCategory === "all" ? (categories[0]?.id ?? 1) : selectedCategory
+      selectedCategory !== "all" &&
+        matchingCats.some((c) => c.id === selectedCategory)
+        ? selectedCategory
+        : (matchingCats[0]?.id ?? 0)
     );
     setCreateModalOpen(true);
   };
@@ -485,6 +609,20 @@ function ForumContent() {
           setGuestPromptOpen(true);
           return;
         }
+        const initLang =
+          selectedCategory !== "all"
+            ? (categories
+                .find((c) => c.id === selectedCategory)
+                ?.languageCode?.trim()
+                .toLowerCase() ?? effectiveSelectedLanguage)
+            : effectiveSelectedLanguage !== "all"
+              ? effectiveSelectedLanguage
+              : forumLanguageOptions.some((l) => l.code === locale)
+                ? locale
+                : (forumLanguageOptions[0]?.code ?? "en");
+        const matchingCats = categories.filter(
+          (c) => (c.languageCode || "en").trim().toLowerCase() === initLang
+        );
         setModalError("");
         setNewTitle("");
         setNewDescription("");
@@ -494,8 +632,12 @@ function ForumContent() {
         setAvailableMembers(
           getSelectableForumMembers(forumState, managedUsers, user)
         );
+        setNewTopicLanguage(initLang);
         setNewCategoryId(
-          selectedCategory === "all" ? (categories[0]?.id ?? 1) : selectedCategory
+          selectedCategory !== "all" &&
+            matchingCats.some((c) => c.id === selectedCategory)
+            ? selectedCategory
+            : (matchingCats[0]?.id ?? 0)
         );
         setCreateModalOpen(true);
       }
@@ -503,7 +645,7 @@ function ForumContent() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [createModalOpen, editingTopic, deletingTopic, user, forumState, managedUsers, selectedCategory, categories]);
+  }, [createModalOpen, editingTopic, deletingTopic, user, forumState, managedUsers, selectedCategory, effectiveSelectedLanguage, forumLanguageOptions, locale, categories]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -518,6 +660,7 @@ function ForumContent() {
   };
 
   const handleResetFilters = () => {
+    setSelectedLanguage("all");
     setSelectedCategory("all");
     setSearchInput("");
     setSubmittedQuery("");
@@ -543,7 +686,15 @@ function ForumContent() {
       deletePost,
     });
     if (!res.error) {
+      const targetFlag = forumState.postFlags.find((f) => f.id === flagId);
       saveForumState(res.state);
+      void syncReportDecisionToServer({
+        flagId,
+        postId: targetFlag?.postId,
+        reportedById: targetFlag?.reportedById,
+        decision,
+        deletePost,
+      });
     }
   };
 
@@ -621,6 +772,10 @@ function ForumContent() {
       setModalError(t.forum.validationRequired);
       return;
     }
+    if (effectiveNewCategoryId <= 0 || newTopicCategoryOptions.length === 0) {
+      setModalError(t.forum.noCategoriesForLanguage);
+      return;
+    }
 
     const resolved =
       newVisibility === "private"
@@ -649,7 +804,7 @@ function ForumContent() {
     const res = createForumTopicInState(forumState, {
       actor: user,
       title: newTitle,
-      categoryId: newCategoryId,
+      categoryId: effectiveNewCategoryId,
       description: newDescription,
       visibility: newVisibility,
       allowedUserIds: resolved.allowedUserIds,
@@ -696,7 +851,10 @@ function ForumContent() {
     setIsRefreshingTopics(true);
     startTask("forum-refresh", t.loading.loadingForum, 350);
     try {
-      await new Promise((resolve) => window.setTimeout(resolve, 320));
+      await Promise.all([
+        refreshForumCategoriesFromServer(),
+        new Promise((resolve) => window.setTimeout(resolve, 320)),
+      ]);
     } finally {
       setIsRefreshingTopics(false);
       finishTask("forum-refresh");
@@ -749,6 +907,34 @@ function ForumContent() {
               className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
             >
               <select
+                aria-label={t.forum.filterLanguageLabel}
+                value={effectiveSelectedLanguage}
+                onChange={(e) => {
+                  const nextLang = e.target.value;
+                  setSelectedLanguage(nextLang);
+                  if (nextLang !== "all" && selectedCategory !== "all") {
+                    const currentCat = categoryByIdMap.get(selectedCategory);
+                    if (
+                      currentCat &&
+                      (currentCat.languageCode || "en").toLowerCase() !== nextLang
+                    ) {
+                      setSelectedCategory("all");
+                    }
+                  }
+                  setShowModerationLog(false);
+                  setCurrentPage(1);
+                }}
+                className="h-12 rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm font-semibold text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60 sm:w-44 shrink-0"
+              >
+                <option value="all">{t.forum.filterLanguageAll}</option>
+                {forumLanguageOptions.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
                 aria-label={t.forum.fieldCategory}
                 value={selectedCategory}
                 onChange={(e) => {
@@ -757,11 +943,12 @@ function ForumContent() {
                   setShowModerationLog(false);
                   setCurrentPage(1);
                 }}
-                className="h-12 sm:h-11 rounded-xl border border-primary/25 dark:border-primary/20 bg-surface-light dark:bg-surface-dark px-3.5 text-sm font-medium text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60 sm:w-48 shrink-0"
+                className="h-12 sm:h-11 rounded-xl border border-primary/25 dark:border-primary/20 bg-surface-light dark:bg-surface-dark px-3.5 text-sm font-medium text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60 sm:w-52 shrink-0"
               >
                 <option value="all">{t.forum.anyCategory}</option>
-                {categories.map((cat) => (
+                {filteredCategoryOptions.map((cat) => (
                   <option key={cat.id} value={cat.id}>
+                    [{(cat.languageCode || "en").toUpperCase()}]{" "}
                     {locale === "sl" ? cat.nameSl : cat.nameEn}
                   </option>
                 ))}
@@ -1052,14 +1239,24 @@ function ForumContent() {
             </section>
           ) : showModerationQueue && canModerate ? (
             <section className="rounded-2xl border border-primary/25 dark:border-primary/20 bg-surface-light dark:bg-surface-dark p-5 shadow-sm space-y-4">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-ink-light dark:text-ink-dark flex items-center gap-2">
-                  <Flag className="size-5 text-red-600 dark:text-red-400" />
-                  <span>{t.forum.modQueueTitle}</span>
-                </h2>
-                <p className="text-xs text-ink-light/65 dark:text-ink-dark/65 mt-0.5">
-                  {t.forum.modQueueSubtitle}
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-ink-light dark:text-ink-dark flex items-center gap-2">
+                    <Flag className="size-5 text-red-600 dark:text-red-400" />
+                    <span>{t.forum.modQueueTitle}</span>
+                  </h2>
+                  <p className="text-xs text-ink-light/65 dark:text-ink-dark/65 mt-0.5">
+                    {t.forum.modQueueSubtitle}
+                  </p>
+                </div>
+
+                <Link
+                  href="/dashboard/reports"
+                  className="inline-flex items-center gap-1.5 rounded-xl h-10 px-3.5 border border-primary/30 bg-bg-light dark:bg-bg-dark text-xs font-bold text-amber-800 dark:text-primary hover:border-primary transition-colors whitespace-nowrap"
+                >
+                  <span>{t.dashboard.reports.openDashboardWorkspace}</span>
+                  <ExternalLink className="size-3.5" />
+                </Link>
               </div>
 
               {forumState.postFlags.length === 0 ? (
@@ -1444,7 +1641,10 @@ function ForumContent() {
                                       aria-hidden="true"
                                       className={`size-1.5 rounded-xs shrink-0 ${categoryAccent.dotClass}`}
                                     />
-                                    <span>{categoryName}</span>
+                                    <span>
+                                      [{(categoryObj?.languageCode || "en").toUpperCase()}]{" "}
+                                      {categoryName}
+                                    </span>
                                   </span>
                                 )}
                                 {topic.isPinned && (
@@ -1691,38 +1891,86 @@ function ForumContent() {
         )}
 
         <form onSubmit={handleCreateTopic} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5">
-                {t.forum.fieldTitle}
+          <div>
+            <label
+              htmlFor="new-topic-title"
+              className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5"
+            >
+              {t.forum.fieldTitle}
+            </label>
+            <input
+              id="new-topic-title"
+              type="text"
+              value={newTitle}
+              maxLength={MAX_FORUM_TITLE_LENGTH + 20}
+              onChange={(e) => {
+                setNewTitle(e.target.value);
+                if (modalError) setModalError("");
+              }}
+              placeholder={t.forum.fieldTitlePlaceholder}
+              className="h-12 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="new-topic-language"
+                className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5"
+              >
+                {t.forum.filterLanguageLabel}
               </label>
-              <input
-                type="text"
-                value={newTitle}
-                maxLength={MAX_FORUM_TITLE_LENGTH + 20}
+              <select
+                id="new-topic-language"
+                aria-label={t.forum.filterLanguageLabel}
+                value={effectiveNewTopicLanguage}
                 onChange={(e) => {
-                  setNewTitle(e.target.value);
+                  const nextLang = e.target.value;
+                  setNewTopicLanguage(nextLang);
+                  const matching = categories.filter(
+                    (c) =>
+                      (c.languageCode || "en").trim().toLowerCase() === nextLang
+                  );
+                  setNewCategoryId(matching[0]?.id ?? 0);
                   if (modalError) setModalError("");
                 }}
-                placeholder={t.forum.fieldTitlePlaceholder}
-                className="h-12 sm:h-11 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
-              />
+                className="h-12 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm font-semibold text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
+              >
+                {forumLanguageOptions.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5">
+              <label
+                htmlFor="new-topic-category"
+                className="block text-xs font-bold text-ink-light dark:text-ink-dark mb-1.5"
+              >
                 {t.forum.fieldCategory}
               </label>
               <select
-                value={newCategoryId}
-                onChange={(e) => setNewCategoryId(Number(e.target.value))}
-                className="h-12 sm:h-11 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60"
+                id="new-topic-category"
+                aria-label={t.forum.fieldCategory}
+                value={effectiveNewCategoryId || ""}
+                disabled={newTopicCategoryOptions.length === 0}
+                onChange={(e) => {
+                  setNewCategoryId(Number(e.target.value));
+                  if (modalError) setModalError("");
+                }}
+                className="h-12 w-full rounded-xl border border-primary/25 bg-bg-light dark:bg-bg-dark px-3.5 text-sm text-ink-light dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-primary/60 disabled:opacity-55"
               >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {locale === "sl" ? cat.nameSl : cat.nameEn}
-                  </option>
-                ))}
+                {newTopicCategoryOptions.length === 0 ? (
+                  <option value="">{t.forum.noCategoriesForLanguage}</option>
+                ) : (
+                  newTopicCategoryOptions.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {locale === "sl" ? cat.nameSl : cat.nameEn}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>
@@ -1811,6 +2059,7 @@ function ForumContent() {
               mentionListLabel={t.forum.mentionListLabel}
               placeholder={t.forum.fieldDescriptionPlaceholder}
               minHeightClassName="min-h-[112px]"
+              onUploadStateChange={setIsCreatingTopicUploading}
               labels={{
                 formatBold: t.forum.formatBold,
                 formatItalic: t.forum.formatItalic,
@@ -1823,6 +2072,17 @@ function ForumContent() {
                 cancel: t.forum.cancel,
                 invalidUrlHint: t.forum.invalidUrlHint,
                 mentionHint: t.forum.mentionHint,
+                uploadImageTab: t.forum.uploadImageTab,
+                imageUrlTab: t.forum.imageUrlTab,
+                chooseImageFile: t.forum.chooseImageFile,
+                uploadingImage: t.forum.uploadingImage,
+                dropImageHint: t.forum.dropImageHint,
+                imageTooManyError: t.forum.imageTooManyError,
+                imageInvalidTypeError: t.forum.imageInvalidTypeError,
+                imageTooLargeError: t.forum.imageTooLargeError,
+                imageUploadFailedError: t.forum.imageUploadFailedError,
+                imageAltPromptLabel: t.forum.imageAltPromptLabel,
+                removeImage: t.forum.removeImage,
               }}
             />
           </div>
@@ -1837,7 +2097,8 @@ function ForumContent() {
             </button>
             <button
               type="submit"
-              className="inline-flex items-center justify-center rounded-xl h-12 sm:h-10 w-full sm:w-auto px-5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold shadow-sm cursor-pointer whitespace-nowrap"
+              disabled={isCreatingTopicUploading}
+              className="inline-flex items-center justify-center rounded-xl h-12 sm:h-10 w-full sm:w-auto px-5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               {t.forum.createTopicSubmit}
             </button>

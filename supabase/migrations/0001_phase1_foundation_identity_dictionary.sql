@@ -429,6 +429,30 @@ CREATE POLICY "profiles_select_active_or_superadmin"
   ON public.profiles FOR SELECT
   USING (deleted_at IS NULL OR public.is_superadmin() OR id = auth.uid());
 
+CREATE OR REPLACE FUNCTION public.current_user_roles_unchanged(
+  p_plan_tier       TEXT,
+  p_dictionary_role TEXT,
+  p_forum_role      TEXT,
+  p_is_superadmin   BOOLEAN
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.deleted_at IS NULL
+      AND p.plan_tier = p_plan_tier
+      AND p.dictionary_role = p_dictionary_role
+      AND p.forum_role = p_forum_role
+      AND p.is_superadmin = p_is_superadmin
+  );
+$$;
+
 CREATE POLICY "profiles_update_self_safe"
   ON public.profiles FOR UPDATE
   TO authenticated
@@ -436,10 +460,12 @@ CREATE POLICY "profiles_update_self_safe"
   WITH CHECK (
     id = auth.uid()
     AND deleted_at IS NULL
-    AND plan_tier = (SELECT p.plan_tier FROM public.profiles p WHERE p.id = auth.uid())
-    AND dictionary_role = (SELECT p.dictionary_role FROM public.profiles p WHERE p.id = auth.uid())
-    AND forum_role = (SELECT p.forum_role FROM public.profiles p WHERE p.id = auth.uid())
-    AND is_superadmin = (SELECT p.is_superadmin FROM public.profiles p WHERE p.id = auth.uid())
+    AND public.current_user_roles_unchanged(
+      plan_tier,
+      dictionary_role,
+      forum_role,
+      is_superadmin
+    )
   );
 
 CREATE POLICY "profiles_admin_all"

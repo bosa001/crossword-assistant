@@ -7,6 +7,10 @@ import type {
   WordEntry,
 } from "@/lib/types/domain";
 import {
+  DEFAULT_FUZZY_THRESHOLD,
+  clampFuzzyThreshold,
+} from "@/lib/config/dictionaryConfig";
+import {
   MAX_EXCLUDE_TERMS,
   MAX_SEARCH_QUERY_LENGTH,
   MAX_WORD_LENGTH,
@@ -17,13 +21,89 @@ export function hasWildcard(query: string): boolean {
   return query.includes("?") || query.includes("*");
 }
 
+export function hasCombinedAndOperator(query: string): boolean {
+  return query.includes("&");
+}
+
+export interface SearchTermClause {
+  term: string;
+  isWildcard: boolean;
+  regex: RegExp | null;
+  lower: string;
+}
+
+export interface ParsedSearchQuery {
+  isCombined: boolean;
+  terms: SearchTermClause[];
+}
+
+export function parseSearchQueryTerms(query: string): ParsedSearchQuery {
+  const cleaned = sanitizeTextInput(query, {
+    maxLength: MAX_SEARCH_QUERY_LENGTH,
+  });
+  if (!cleaned) {
+    return { isCombined: false, terms: [] };
+  }
+
+  if (cleaned.includes("&")) {
+    const rawParts = cleaned
+      .split("&")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const terms: SearchTermClause[] = rawParts.map((term) => {
+      const wildcard = hasWildcard(term);
+      return {
+        term,
+        isWildcard: wildcard,
+        regex: wildcard ? wildcardToRegex(term) : null,
+        lower: term.toLowerCase(),
+      };
+    });
+    return { isCombined: true, terms };
+  }
+
+  const wildcard = hasWildcard(cleaned);
+  return {
+    isCombined: false,
+    terms: [
+      {
+        term: cleaned,
+        isWildcard: wildcard,
+        regex: wildcard ? wildcardToRegex(cleaned) : null,
+        lower: cleaned.toLowerCase(),
+      },
+    ],
+  };
+}
+
 /**
- * Infers exact word length when a single-word pattern uses `?` wildcards
- * without `*` (e.g. `w?rd` -> 4). Returns null otherwise.
+ * Infers exact word length when a query has a single-word `?` pattern
+ * without `*` (e.g. `w?rd` -> 4, or `ap?? & pisatelj` -> 4). Returns null otherwise.
  */
 export function inferPatternLength(query: string): number | null {
   const trimmed = query.trim();
-  if (!trimmed || !trimmed.includes("?") || trimmed.includes("*")) {
+  if (!trimmed) return null;
+
+  if (trimmed.includes("&")) {
+    const parts = trimmed
+      .split("&")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const wildcardParts = parts.filter((part) => hasWildcard(part));
+    if (wildcardParts.length !== 1) {
+      return null;
+    }
+    const candidate = wildcardParts[0];
+    if (!candidate.includes("?") || candidate.includes("*")) {
+      return null;
+    }
+    if (/\s/.test(candidate)) {
+      return null;
+    }
+    return candidate.length;
+  }
+
+  if (!trimmed.includes("?") || trimmed.includes("*")) {
     return null;
   }
   if (/\s/.test(trimmed)) {
@@ -35,8 +115,12 @@ export function inferPatternLength(query: string): number | null {
 /**
  * Extracts a clean dictionary word candidate from a search query by removing
  * wildcard markers (`?` and `*`) and ensuring at least one Unicode letter.
+ * Combined `&` searches are not treated as single-word suggestions.
  */
 export function extractSuggestibleWord(rawQuery: string): string {
+  if (rawQuery.includes("&")) {
+    return "";
+  }
   const cleaned = sanitizeTextInput(rawQuery.replace(/[?*]+/g, ""), {
     maxLength: MAX_WORD_LENGTH,
   }).replace(/\s+/g, " ");
@@ -112,18 +196,33 @@ export function searchMockWords(
   const q = sanitizeTextInput(params.query, {
     maxLength: MAX_SEARCH_QUERY_LENGTH,
   });
-  if (!q) return [];
-
-  const langMap = new Map(languages.map((l) => [l.code, l]));
-  const useWildcard = hasWildcard(q);
-  const patternRegex = useWildcard ? wildcardToRegex(q) : null;
-  const qLower = q.toLowerCase();
-  const includeFuzzy = params.includeFuzzy ?? true;
-  const rollingWindowDays = params.rollingWindowDays ?? 30;
   const boundedExcludeTerms = (params.excludeTerms ?? [])
     .slice(0, MAX_EXCLUDE_TERMS)
     .map((ex) => sanitizeTextInput(ex, { maxLength: 40 }).toLowerCase())
     .filter(Boolean);
+  const hasFilters = Boolean(
+    (params.exactLength && params.exactLength > 0) ||
+      params.minLength ||
+      params.maxLength ||
+      params.minFreq !== undefined ||
+      params.maxFreq !== undefined ||
+      boundedExcludeTerms.length > 0
+  );
+  if (!q && !hasFilters) return [];
+
+  const langMap = new Map(languages.map((l) => [l.code.toLowerCase(), l]));
+  const parsedQuery = parseSearchQueryTerms(q);
+  if (parsedQuery.isCombined && parsedQuery.terms.length === 0) {
+    return [];
+  }
+  const singleClause = parsedQuery.terms[0];
+  const useWildcard = Boolean(q) && !parsedQuery.isCombined && Boolean(singleClause?.isWildcard);
+  const patternRegex = useWildcard ? singleClause?.regex ?? null : null;
+  const qLower = q.toLowerCase();
+  const includeFuzzy = parsedQuery.isCombined
+    ? false
+    : (params.includeFuzzy ?? true);
+  const rollingWindowDays = params.rollingWindowDays ?? 30;
 
   const getHits = (entry: WordEntry) =>
     scaleRollingHitsForWindow(entry.rollingHits30d, rollingWindowDays);
@@ -167,7 +266,69 @@ export function searchMockWords(
     let reason: MatchReason | null = null;
     let resultMeanings = approvedMeanings;
 
-    if (useWildcard && patternRegex) {
+    if (!q) {
+      reason = "word";
+    } else if (parsedQuery.isCombined) {
+      let allMatched = true;
+      let anyWildcardMatched = false;
+      let anyPlainWordMatched = false;
+      let anyPlainMeaningMatched = false;
+      const matchedMeaningIndices = new Set<number>();
+
+      for (const clause of parsedQuery.terms) {
+        if (clause.isWildcard) {
+          if (clause.regex && clause.regex.test(entry.word)) {
+            anyWildcardMatched = true;
+          } else {
+            allMatched = false;
+            break;
+          }
+        } else {
+          const wordMatches = entry.word.toLowerCase().includes(clause.lower);
+          const matchingIndicesForClause: number[] = [];
+          approvedMeanings.forEach((m, idx) => {
+            if (m.toLowerCase().includes(clause.lower)) {
+              matchingIndicesForClause.push(idx);
+            }
+          });
+          const meaningMatches = matchingIndicesForClause.length > 0;
+
+          if (!wordMatches && !meaningMatches) {
+            allMatched = false;
+            break;
+          }
+          if (wordMatches) {
+            anyPlainWordMatched = true;
+          }
+          if (meaningMatches) {
+            anyPlainMeaningMatched = true;
+            for (const idx of matchingIndicesForClause) {
+              matchedMeaningIndices.add(idx);
+            }
+          }
+        }
+      }
+
+      if (allMatched) {
+        if (anyWildcardMatched && anyPlainMeaningMatched) {
+          reason = "word_and_meaning";
+          resultMeanings = approvedMeanings.filter((_, idx) =>
+            matchedMeaningIndices.has(idx)
+          );
+        } else if (anyWildcardMatched) {
+          reason = "pattern";
+        } else if (anyPlainWordMatched && anyPlainMeaningMatched) {
+          reason = "word_and_meaning";
+        } else if (anyPlainWordMatched) {
+          reason = "word";
+        } else {
+          reason = "meaning";
+          resultMeanings = approvedMeanings.filter((_, idx) =>
+            matchedMeaningIndices.has(idx)
+          );
+        }
+      }
+    } else if (useWildcard && patternRegex) {
       // Wildcard mode searches ONLY in the word column
       if (patternRegex.test(entry.word)) {
         reason = "pattern";
@@ -200,7 +361,7 @@ export function searchMockWords(
         rollingHits30d: hits,
         frequencyTier: computeFrequencyTier(
           hits,
-          langMap.get(entry.languageCode)
+          langMap.get(entry.languageCode.toLowerCase())
         ),
         matchReason: reason,
         meanings: resultMeanings,
@@ -219,10 +380,19 @@ export function searchMockWords(
   if (includeFuzzy) {
     const cleanForFuzzy = q.replace(/[?*]/g, "");
     if (cleanForFuzzy.length >= 2) {
+      const targetLang = params.languageCode
+        ? langMap.get(params.languageCode.toLowerCase())
+        : undefined;
       for (const entry of approvedEntries) {
         if (matchedIds.has(entry.id)) continue;
+        const entryLang =
+          langMap.get(entry.languageCode.toLowerCase()) ?? targetLang;
+        const fuzzyThresholdPct = clampFuzzyThreshold(
+          entryLang?.fuzzyThreshold ?? DEFAULT_FUZZY_THRESHOLD
+        );
+        const minSimilarity = fuzzyThresholdPct / 100;
         const sim = trigramSimilarity(cleanForFuzzy, entry.word);
-        if (sim >= 0.25) {
+        if (sim >= minSimilarity) {
           const hits = getHits(entry);
           const approvedMeanings = entry.meanings
             .filter((m) => m.status === "approved")
@@ -233,10 +403,7 @@ export function searchMockWords(
             length: entry.length,
             languageCode: entry.languageCode,
             rollingHits30d: hits,
-            frequencyTier: computeFrequencyTier(
-              hits,
-              langMap.get(entry.languageCode)
-            ),
+            frequencyTier: computeFrequencyTier(hits, entryLang),
             matchReason: "fuzzy",
             similarityScore: sim,
             meanings: approvedMeanings,
@@ -282,17 +449,17 @@ function groupHighlightSegments(
   return segments;
 }
 
-function alignWildcardPattern(
+function alignWildcardKinds(
   pattern: string,
   word: string
-): WordHighlightSegment[] {
+): WordCharMatchKind[] {
   const pChars = Array.from(pattern.trim());
   const wChars = Array.from(word);
   const pLen = pChars.length;
   const wLen = wChars.length;
 
   if (pLen === 0 || wLen === 0) {
-    return wChars.length ? [{ text: word, kind: "normal" }] : [];
+    return Array<WordCharMatchKind>(wLen).fill("normal");
   }
 
   const dp: number[][] = Array.from({ length: pLen + 1 }, () =>
@@ -321,13 +488,13 @@ function alignWildcardPattern(
     }
   }
 
-  if (dp[0][0] < 0) {
-    return [{ text: word, kind: "normal" }];
-  }
-
   const kinds: WordCharMatchKind[] = Array<WordCharMatchKind>(wLen).fill(
     "normal"
   );
+  if (dp[0][0] < 0) {
+    return kinds;
+  }
+
   let i = 0;
   let j = 0;
   while (i < pLen) {
@@ -338,27 +505,36 @@ function alignWildcardPattern(
       if (s0 >= s1 && s0 >= 0) {
         i++;
       } else if (j < wLen) {
-        kinds[j] = "wildcard";
+        kinds[j] = "normal";
         j++;
       } else {
         i++;
       }
     } else if (pc === "?") {
       if (j < wLen) {
-        kinds[j] = "wildcard";
+        kinds[j] = "normal";
         j++;
       }
       i++;
     } else {
       if (j < wLen) {
-        kinds[j] = "normal";
+        kinds[j] = "matched";
         j++;
       }
       i++;
     }
   }
 
-  return groupHighlightSegments(wChars, kinds);
+  return kinds;
+}
+
+function alignWildcardPattern(
+  pattern: string,
+  word: string
+): WordHighlightSegment[] {
+  const wChars = Array.from(word);
+  if (wChars.length === 0) return [];
+  return groupHighlightSegments(wChars, alignWildcardKinds(pattern, word));
 }
 
 function alignFuzzyWord(query: string, word: string): WordHighlightSegment[] {
@@ -454,7 +630,7 @@ function alignFuzzyWord(query: string, word: string): WordHighlightSegment[] {
 
 /**
  * Splits a text string into segments highlighting exact case-insensitive
- * occurrences of `term`.
+ * occurrences of `term` (or all non-wildcard `&`-separated terms for combined queries).
  */
 export function splitTextHighlightSegments(
   text: string,
@@ -467,25 +643,53 @@ export function splitTextHighlightSegments(
     return text ? [{ text, kind: "normal" }] : [];
   }
 
+  const parsed = parseSearchQueryTerms(cleanTerm);
+  const needleTerms = parsed.isCombined
+    ? parsed.terms.filter((t) => !t.isWildcard && t.term).map((t) => t.term)
+    : [cleanTerm];
+
+  if (needleTerms.length === 0) {
+    return [{ text, kind: "normal" }];
+  }
+
   const lowerText = text.toLowerCase();
-  const lowerTerm = cleanTerm.toLowerCase();
+  const lowerNeedles = Array.from(
+    new Set(needleTerms.map((n) => n.toLowerCase()))
+  ).sort((a, b) => b.length - a.length);
+
   const segments: WordHighlightSegment[] = [];
   let cursor = 0;
 
   while (cursor < text.length) {
-    const idx = lowerText.indexOf(lowerTerm, cursor);
-    if (idx < 0) {
+    let bestIdx = -1;
+    let bestLen = 0;
+
+    for (const needle of lowerNeedles) {
+      if (!needle) continue;
+      const foundIdx = lowerText.indexOf(needle, cursor);
+      if (
+        foundIdx >= 0 &&
+        (bestIdx < 0 ||
+          foundIdx < bestIdx ||
+          (foundIdx === bestIdx && needle.length > bestLen))
+      ) {
+        bestIdx = foundIdx;
+        bestLen = needle.length;
+      }
+    }
+
+    if (bestIdx < 0) {
       segments.push({ text: text.slice(cursor), kind: "normal" });
       break;
     }
-    if (idx > cursor) {
-      segments.push({ text: text.slice(cursor, idx), kind: "normal" });
+    if (bestIdx > cursor) {
+      segments.push({ text: text.slice(cursor, bestIdx), kind: "normal" });
     }
     segments.push({
-      text: text.slice(idx, idx + cleanTerm.length),
+      text: text.slice(bestIdx, bestIdx + bestLen),
       kind: "matched",
     });
-    cursor = idx + cleanTerm.length;
+    cursor = bestIdx + bestLen;
   }
 
   return segments;
@@ -505,6 +709,47 @@ export function getWordHighlightSegments(
   }).trim();
   if (!word || !cleanQuery) {
     return word ? [{ text: word, kind: "normal" }] : [];
+  }
+
+  const parsed = parseSearchQueryTerms(cleanQuery);
+  if (parsed.isCombined) {
+    const wChars = Array.from(word);
+    const combinedKinds: WordCharMatchKind[] = Array<WordCharMatchKind>(
+      wChars.length
+    ).fill("normal");
+
+    for (const clause of parsed.terms) {
+      if (clause.isWildcard && clause.regex?.test(word)) {
+        const clauseKinds = alignWildcardKinds(clause.term, word);
+        for (let k = 0; k < wChars.length; k++) {
+          if (clauseKinds[k] === "matched") {
+            combinedKinds[k] = "matched";
+          }
+        }
+      }
+    }
+
+    if (matchReason === "word" || matchReason === "word_and_meaning") {
+      const lowerWord = word.toLowerCase();
+      for (const clause of parsed.terms) {
+        if (clause.isWildcard || !clause.lower) continue;
+        let searchFrom = 0;
+        while (searchFrom < lowerWord.length) {
+          const idx = lowerWord.indexOf(clause.lower, searchFrom);
+          if (idx < 0) break;
+          const charStart = Array.from(word.slice(0, idx)).length;
+          const charLen = Array.from(
+            word.slice(idx, idx + clause.lower.length)
+          ).length;
+          for (let k = charStart; k < charStart + charLen; k++) {
+            combinedKinds[k] = "matched";
+          }
+          searchFrom = idx + clause.lower.length;
+        }
+      }
+    }
+
+    return groupHighlightSegments(wChars, combinedKinds);
   }
 
   if (matchReason === "pattern") {

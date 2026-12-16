@@ -2,6 +2,7 @@
 
 import React, {
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -86,6 +87,8 @@ import {
   getUserBookmarkedPostIds,
   getUserFavoriteTopicIds,
   isForumModerator,
+  loadForumState,
+  mergeServerPostFlagsInState,
   revokePrivateTopicInviteInState,
   saveForumState,
   sortTopicPosts,
@@ -97,7 +100,12 @@ import {
   updateTopicMetadataInState,
   type ForumMemberOption,
 } from "@/lib/forum/store";
-import { useForumStore, useLiveNowMs } from "@/lib/forum/useForumStore";
+import {
+  refreshForumCategoriesFromServer,
+  useForumCategoriesSync,
+  useForumStore,
+  useLiveNowMs,
+} from "@/lib/forum/useForumStore";
 import { useUserGroupsStore } from "@/lib/dashboard/useUserGroupsStore";
 import type {
   ForumPost,
@@ -116,6 +124,7 @@ function ForumTopicDetailContent() {
   const { user } = useAuth();
   const { locale, t } = useI18n();
   const { startTask, finishTask } = useGlobalLoading();
+  useForumCategoriesSync();
   const forumState = useForumStore();
   const allUserGroups = useUserGroupsStore();
   const managedUsers = useManagedUsersStore();
@@ -131,11 +140,13 @@ function ForumTopicDetailContent() {
   const categories = forumState.categories;
 
   const editorRef = useRef<RichCommentEditorHandle | null>(null);
+  const pendingScrollPostIdRef = useRef<number | null>(null);
 
   const [commentSort, setCommentSort] = useState<ForumPostSort>("newest");
   const [currentPage, setCurrentPage] = useState(1);
   const [commentBody, setCommentBody] = useState("");
   const [composerError, setComposerError] = useState("");
+  const [isComposerUploading, setIsComposerUploading] = useState(false);
   const [replyToPostId, setReplyToPostId] = useState<number | undefined>(
     undefined
   );
@@ -144,6 +155,7 @@ function ForumTopicDetailContent() {
   const [editingPostId, setEditingPostId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
   const [editError, setEditError] = useState("");
+  const [isEditUploading, setIsEditUploading] = useState(false);
   const [guestPromptOpen, setGuestPromptOpen] = useState(false);
   const [isRefreshingDetail, setIsRefreshingDetail] = useState(false);
   const [flaggingPost, setFlaggingPost] = useState<ForumPost | null>(null);
@@ -231,7 +243,9 @@ function ForumTopicDetailContent() {
 
   const categoryLabel = useMemo(() => {
     if (!categoryObj) return "";
-    return locale === "sl" ? categoryObj.nameSl : categoryObj.nameEn;
+    const langTag = (categoryObj.languageCode || "en").toUpperCase();
+    const name = locale === "sl" ? categoryObj.nameSl : categoryObj.nameEn;
+    return `[${langTag}] ${name}`;
   }, [categoryObj, locale]);
 
   const categoryAccent = useMemo(
@@ -258,6 +272,7 @@ function ForumTopicDetailContent() {
       setFlagError("");
       setActionFeedback(null);
       setHighlightedPostId(null);
+      pendingScrollPostIdRef.current = null;
     };
   }, [topicId]);
 
@@ -298,6 +313,45 @@ function ForumTopicDetailContent() {
     };
   }, [user, canModerate, sortedPosts]);
 
+  const jumpToPost = useCallback(
+    (targetId: number) => {
+      const idx = sortedPosts.findIndex((p) => p.id === targetId);
+      if (idx === -1) return;
+      const targetPage = Math.floor(idx / COMMENTS_PER_PAGE) + 1;
+      setHighlightedPostId(targetId);
+
+      if (targetPage === safePage) {
+        window.requestAnimationFrame(() => {
+          const el = document.getElementById(`post-${targetId}`);
+          el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+        return;
+      }
+
+      pendingScrollPostIdRef.current = targetId;
+      setCurrentPage(targetPage);
+    },
+    [sortedPosts, safePage]
+  );
+
+  useEffect(() => {
+    const targetId = pendingScrollPostIdRef.current;
+    if (targetId === null) return;
+    const idx = sortedPosts.findIndex((p) => p.id === targetId);
+    if (idx === -1) {
+      pendingScrollPostIdRef.current = null;
+      return;
+    }
+    const targetPage = Math.floor(idx / COMMENTS_PER_PAGE) + 1;
+    if (targetPage !== safePage) return;
+
+    pendingScrollPostIdRef.current = null;
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`post-${targetId}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [safePage, sortedPosts]);
+
   useEffect(() => {
     const handleHashScroll = () => {
       if (typeof window === "undefined") return;
@@ -305,26 +359,16 @@ function ForumTopicDetailContent() {
       const match = /^#post-(\d+)$/.exec(hash);
       if (!match) return;
       const targetId = Number(match[1]);
-      const idx = sortedPosts.findIndex((p) => p.id === targetId);
-      if (idx === -1) return;
-      const targetPage = Math.floor(idx / COMMENTS_PER_PAGE) + 1;
 
       window.setTimeout(() => {
-        setCurrentPage(targetPage);
-        setHighlightedPostId(targetId);
-        window.requestAnimationFrame(() => {
-          const el = document.getElementById(`post-${targetId}`);
-          if (el) {
-            el.scrollIntoView({ behavior: "smooth", block: "center" });
-          }
-        });
+        jumpToPost(targetId);
       }, 0);
     };
 
     handleHashScroll();
     window.addEventListener("hashchange", handleHashScroll);
     return () => window.removeEventListener("hashchange", handleHashScroll);
-  }, [sortedPosts]);
+  }, [jumpToPost]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -476,7 +520,7 @@ function ForumTopicDetailContent() {
 
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!topic || !hasAccess) return;
+    if (!topic || !hasAccess || isComposerUploading) return;
     if (!user) {
       setGuestPromptOpen(true);
       return;
@@ -571,6 +615,43 @@ function ForumTopicDetailContent() {
       return;
     }
     saveForumState(res.state);
+    if (typeof fetch === "function" && topic) {
+      void fetch("/api/forum/reports", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postId: flaggingPost.id,
+          topicId: topic.id,
+          topicTitle: topic.title,
+          postAuthorName: flaggingPost.createdBy,
+          postExcerpt: flaggingPost.content.slice(0, 200),
+          reason,
+          details,
+        }),
+      })
+        .then(async (r) => {
+          if (!r.ok) return null;
+          const ct = r.headers.get("content-type") ?? "";
+          if (!ct.includes("application/json")) return null;
+          return (await r.json()) as {
+            ok?: boolean;
+            report?: import("@/lib/types/domain").ForumPostFlag;
+          };
+        })
+        .then((data) => {
+          if (data?.ok && data.report) {
+            const latest = loadForumState();
+            const reconciled = mergeServerPostFlagsInState(latest, [data.report]);
+            if (reconciled !== latest) {
+              saveForumState(reconciled);
+            }
+          }
+        })
+        .catch(() => {
+          // local state already saved; ignore transient sync error
+        });
+    }
     setFlaggingPost(null);
     setFlagError("");
     setActionFeedback({
@@ -676,7 +757,10 @@ function ForumTopicDetailContent() {
     setIsRefreshingDetail(true);
     startTask("forum-detail-refresh", t.loading.loadingTopicDetail, 350);
     try {
-      await new Promise((resolve) => window.setTimeout(resolve, 320));
+      await Promise.all([
+        refreshForumCategoriesFromServer(),
+        new Promise((resolve) => window.setTimeout(resolve, 320)),
+      ]);
     } finally {
       setIsRefreshingDetail(false);
       finishTask("forum-detail-refresh");
@@ -1043,7 +1127,7 @@ function ForumTopicDetailContent() {
                   )}
                 </div>
 
-                {/* Unified Bottom Footer: Post Count Left <---> Reply Action Right */}
+                {/* Bottom Footer: Post Count */}
                 <div className="mt-3.5 pt-3 border-t border-primary/12 flex flex-wrap items-center justify-between gap-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-3 text-ink-light/70 dark:text-ink-dark/70">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-ink-light/75 dark:text-ink-dark/75 tabular-nums whitespace-nowrap">
@@ -1056,17 +1140,6 @@ function ForumTopicDetailContent() {
                       </span>
                     </span>
                   </div>
-
-                  {!topic.isLocked && (
-                    <button
-                      type="button"
-                      onClick={focusComposer}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg min-h-11 sm:min-h-8 px-3 sm:px-2.5 py-1.5 sm:py-1 font-semibold border border-primary/15 bg-bg-light/60 dark:bg-bg-dark/50 text-ink-light/70 dark:text-ink-dark/70 hover:border-primary/35 hover:bg-primary/10 hover:text-amber-700 dark:hover:text-primary transition-colors cursor-pointer"
-                    >
-                      <CornerUpLeft className="size-4 sm:size-3.5" />
-                      <span>{t.forum.replyButton}</span>
-                    </button>
-                  )}
                 </div>
               </section>
 
@@ -1107,16 +1180,23 @@ function ForumTopicDetailContent() {
                   >
                     {replyTarget && (
                       <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/10 px-3 py-2 text-xs">
-                        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-ink-light dark:text-ink-dark">
-                          <span className="shrink-0 font-bold">
+                        <button
+                          type="button"
+                          onClick={() => jumpToPost(replyTarget.id)}
+                          title={t.forum.jumpToOriginalPost}
+                          aria-label={`${t.forum.jumpToOriginalPost}: @${replyTarget.createdBy}`}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-ink-light dark:text-ink-dark hover:opacity-80 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                        >
+                          <span className="shrink-0 font-bold text-amber-800 dark:text-primary hover:underline">
                             {t.forum.replyingTo} @{replyTarget.createdBy}:
                           </span>
                           <SafeFormattedText
                             content={replyTarget.content}
                             compact
+                            disableLinks
                             className="min-w-0 line-clamp-1 opacity-85"
                           />
-                        </div>
+                        </button>
                         <button
                           type="button"
                           onClick={() => setReplyToPostId(undefined)}
@@ -1140,6 +1220,8 @@ function ForumTopicDetailContent() {
                       mentionListLabel={t.forum.mentionListLabel}
                       placeholder={t.forum.commentPlaceholder}
                       errorMessage={composerError}
+                      topicId={topic.id}
+                      onUploadStateChange={setIsComposerUploading}
                       labels={{
                         formatBold: t.forum.formatBold,
                         formatItalic: t.forum.formatItalic,
@@ -1152,11 +1234,23 @@ function ForumTopicDetailContent() {
                         cancel: t.forum.cancel,
                         invalidUrlHint: t.forum.invalidUrlHint,
                         mentionHint: t.forum.mentionHint,
+                        uploadImageTab: t.forum.uploadImageTab,
+                        imageUrlTab: t.forum.imageUrlTab,
+                        chooseImageFile: t.forum.chooseImageFile,
+                        uploadingImage: t.forum.uploadingImage,
+                        dropImageHint: t.forum.dropImageHint,
+                        imageTooManyError: t.forum.imageTooManyError,
+                        imageInvalidTypeError: t.forum.imageInvalidTypeError,
+                        imageTooLargeError: t.forum.imageTooLargeError,
+                        imageUploadFailedError: t.forum.imageUploadFailedError,
+                        imageAltPromptLabel: t.forum.imageAltPromptLabel,
+                        removeImage: t.forum.removeImage,
                       }}
                       footerRightSlot={
                         <button
                           type="submit"
-                          className="inline-flex items-center justify-center rounded-xl h-12 sm:h-10 w-full sm:w-auto px-5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold shadow-sm transition-colors whitespace-nowrap cursor-pointer"
+                          disabled={isComposerUploading}
+                          className="inline-flex items-center justify-center rounded-xl h-12 sm:h-10 w-full sm:w-auto px-5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold shadow-sm transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
                         >
                           {t.forum.submitComment}
                         </button>
@@ -1235,6 +1329,11 @@ function ForumTopicDetailContent() {
                       const parentPost = post.replyToPostId
                         ? postById.get(post.replyToPostId)
                         : undefined;
+                      const canJumpToParent = Boolean(
+                        parentPost &&
+                          !parentPost.deletedAt &&
+                          sortedPosts.some((item) => item.id === parentPost.id)
+                      );
                       const isEditing = editingPostId === post.id;
                       const isHighlighted = highlightedPostId === post.id;
 
@@ -1352,34 +1451,63 @@ function ForumTopicDetailContent() {
                           </div>
 
                           {/* Threaded Reply Context */}
-                          {parentPost && (
-                            <div className="mt-3 rounded-xl border border-primary/15 bg-bg-light/70 dark:bg-bg-dark/60 px-3 py-2 text-xs text-ink-light/70 dark:text-ink-dark/70">
-                              <span className="inline-flex flex-wrap items-center gap-1 font-bold text-amber-700 dark:text-primary">
-                                <span>
-                                  {t.forum.replyingTo} @{parentPost.createdBy}
-                                </span>
-                                {isAuthorDeleted(
-                                  deletedLookup,
-                                  parentPost.createdById,
-                                  parentPost.createdBy
-                                ) && (
-                                  <DeletedUserBadge
-                                    label={t.dashboard.users.deletedBadge}
+                          {parentPost &&
+                            (canJumpToParent ? (
+                              <button
+                                type="button"
+                                onClick={() => jumpToPost(parentPost.id)}
+                                title={t.forum.jumpToOriginalPost}
+                                aria-label={`${t.forum.jumpToOriginalPost}: @${parentPost.createdBy}`}
+                                className="group/quote mt-3 flex w-full items-start justify-between gap-2 rounded-xl border border-primary/15 bg-bg-light/70 dark:bg-bg-dark/60 px-3 py-2 text-left text-xs text-ink-light/70 dark:text-ink-dark/70 hover:border-primary/40 hover:bg-primary/8 dark:hover:bg-primary/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <span className="inline-flex flex-wrap items-center gap-1 font-bold text-amber-700 dark:text-primary group-hover/quote:underline">
+                                    <span>
+                                      {t.forum.replyingTo} @{parentPost.createdBy}
+                                    </span>
+                                    {isAuthorDeleted(
+                                      deletedLookup,
+                                      parentPost.createdById,
+                                      parentPost.createdBy
+                                    ) && (
+                                      <DeletedUserBadge
+                                        label={t.dashboard.users.deletedBadge}
+                                      />
+                                    )}
+                                    <span>:</span>
+                                  </span>{" "}
+                                  <SafeFormattedText
+                                    content={parentPost.content}
+                                    compact
+                                    disableLinks
+                                    className="line-clamp-1 mt-0.5 block"
                                   />
-                                )}
-                                <span>:</span>
-                              </span>{" "}
-                              {parentPost.deletedAt ? (
-                                <span className="line-clamp-1">—</span>
-                              ) : (
-                                <SafeFormattedText
-                                  content={parentPost.content}
-                                  compact
-                                  className="line-clamp-1 mt-0.5"
+                                </div>
+                                <CornerUpLeft
+                                  aria-hidden="true"
+                                  className="mt-0.5 size-3.5 shrink-0 text-amber-700/70 dark:text-primary/70 opacity-75 group-hover/quote:opacity-100 transition-opacity"
                                 />
-                              )}
-                            </div>
-                          )}
+                              </button>
+                            ) : (
+                              <div className="mt-3 rounded-xl border border-primary/15 bg-bg-light/70 dark:bg-bg-dark/60 px-3 py-2 text-xs text-ink-light/70 dark:text-ink-dark/70">
+                                <span className="inline-flex flex-wrap items-center gap-1 font-bold text-amber-700 dark:text-primary">
+                                  <span>
+                                    {t.forum.replyingTo} @{parentPost.createdBy}
+                                  </span>
+                                  {isAuthorDeleted(
+                                    deletedLookup,
+                                    parentPost.createdById,
+                                    parentPost.createdBy
+                                  ) && (
+                                    <DeletedUserBadge
+                                      label={t.dashboard.users.deletedBadge}
+                                    />
+                                  )}
+                                  <span>:</span>
+                                </span>{" "}
+                                <span className="line-clamp-1">—</span>
+                              </div>
+                            ))}
 
                           {/* Post Body or Inline Edit */}
                           <div className="mt-3 min-w-0">
@@ -1397,6 +1525,8 @@ function ForumTopicDetailContent() {
                                 minHeightClassName="min-h-[84px]"
                                 errorMessage={editError}
                                 autoFocus
+                                topicId={topic.id}
+                                onUploadStateChange={setIsEditUploading}
                                 labels={{
                                   formatBold: t.forum.formatBold,
                                   formatItalic: t.forum.formatItalic,
@@ -1409,6 +1539,17 @@ function ForumTopicDetailContent() {
                                   cancel: t.forum.cancel,
                                   invalidUrlHint: t.forum.invalidUrlHint,
                                   mentionHint: t.forum.mentionHint,
+                                  uploadImageTab: t.forum.uploadImageTab,
+                                  imageUrlTab: t.forum.imageUrlTab,
+                                  chooseImageFile: t.forum.chooseImageFile,
+                                  uploadingImage: t.forum.uploadingImage,
+                                  dropImageHint: t.forum.dropImageHint,
+                                  imageTooManyError: t.forum.imageTooManyError,
+                                  imageInvalidTypeError: t.forum.imageInvalidTypeError,
+                                  imageTooLargeError: t.forum.imageTooLargeError,
+                                  imageUploadFailedError: t.forum.imageUploadFailedError,
+                                  imageAltPromptLabel: t.forum.imageAltPromptLabel,
+                                  removeImage: t.forum.removeImage,
                                 }}
                                 footerRightSlot={
                                   <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 w-full sm:w-auto">
@@ -1424,8 +1565,9 @@ function ForumTopicDetailContent() {
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={isEditUploading}
                                       onClick={() => handleSaveEdit(post.id)}
-                                      className="rounded-xl sm:rounded-lg h-12 sm:h-8 w-full sm:w-auto px-4 sm:px-3 bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+                                      className="rounded-xl sm:rounded-lg h-12 sm:h-8 w-full sm:w-auto px-4 sm:px-3 bg-primary text-primary-foreground text-xs font-bold cursor-pointer disabled:opacity-50"
                                     >
                                       {t.forum.saveEdit}
                                     </button>
